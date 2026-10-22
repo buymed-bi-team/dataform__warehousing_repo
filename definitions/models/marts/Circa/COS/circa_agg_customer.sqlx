@@ -18,7 +18,7 @@ WITH customer_base AS (
 SELECT
      o.customer_phone_cleaned
     ,MAX(NULLIF(NULLIF(o.gender, 'UNKNOWN'), '')) AS gender
-    ,tag
+    ,ARRAY_AGG(o.tag IGNORE NULLS ORDER BY o.created_date DESC LIMIT 1)[SAFE_OFFSET(0)] AS tag
     ,MAX(o.title) AS title
     ,COUNT(DISTINCT o.order_code) AS total_orders
     ,MIN(o.created_date) AS first_order
