@@ -18,6 +18,7 @@ WITH customer_base AS (
 SELECT
      o.customer_phone_cleaned
     ,MAX(NULLIF(NULLIF(o.gender, 'UNKNOWN'), '')) AS gender
+    ,tag
     ,MAX(o.title) AS title
     ,COUNT(DISTINCT o.order_code) AS total_orders
     ,MIN(o.created_date) AS first_order
@@ -54,7 +55,7 @@ FROM ${ref('gold_buymed_vn2','cos_fact_order')} o
 LEFT JOIN  ${ref('gold_buymed_vn2','cos_fact_order_item')} oi ON o.order_id = oi.order_id
 WHERE o.status IN ('COMPLETED', 'COMPLETE_SHIPPING')
         AND o.customer_phone_cleaned IS NOT NULL
-GROUP BY o.customer_phone_cleaned
+GROUP BY ALL
 ORDER BY cnt_online DESC
 )
 
