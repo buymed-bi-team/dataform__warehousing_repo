@@ -85,6 +85,7 @@ WITH  t AS (
           ,a.pos_id
           ,a.client_id
           ,SUM(a.available_qty) AS available_qty
+          ,SUM(a.on_hand_quantity) AS on_hand_qty
           ,ep.name AS pos_name
     FROM gold_buymed_vn2.cos_fact_inventory a
     LEFT JOIN gold_buymed_vn2.circa_pos_profile ep
@@ -97,9 +98,10 @@ WITH  t AS (
 , inventory AS (
     SELECT product_id
           ,SUM(CASE WHEN client_id = 1 THEN available_qty END) AS cos_available_qty
-          ,COUNT(DISTINCT CASE WHEN client_id = 1 AND available_qty > 0 THEN pos_id END) AS pos_os_have_stock
-          ,COUNT(DISTINCT CASE WHEN client_id <> 1 AND available_qty > 0 THEN pos_id END) AS pos_fs_have_stock
-          ,STRING_AGG(DISTINCT IF(available_qty > 0 AND client_id = 1, pos_name, NULL), ', ') AS stock_available_in_poss
+          ,SUM(CASE WHEN client_id = 1 THEN on_hand_qty END) AS cos_on_hand_qty
+          ,COUNT(DISTINCT CASE WHEN client_id = 1 AND on_hand_qty > 0 THEN pos_id END) AS pos_os_have_stock
+          ,COUNT(DISTINCT CASE WHEN client_id <> 1 AND on_hand_qty > 0 THEN pos_id END) AS pos_fs_have_stock
+          ,STRING_AGG(DISTINCT IF(on_hand_qty > 0 AND client_id = 1, pos_name, NULL), ', ') AS stock_available_in_poss
     FROM inventory_summary
     GROUP BY ALL
 )
@@ -194,6 +196,7 @@ SELECT pd.*
        , i.pos_os_have_stock
        , i.stock_available_in_POSs
        , i.cos_available_qty
+       , i.cos_on_hand_qty
        , ig.ingredient_name
        , ig.volume
        , ig.usage
