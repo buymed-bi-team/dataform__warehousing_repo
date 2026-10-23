@@ -13,8 +13,7 @@ with store_ as (
 )
 
 select a.*, no_store,
-EXTRACT(DAY FROM LAST_DAY(acceptance_sign_date)) day_in_period,
-ROUND(safe_divide(accepted_pre_vat, no_store*day_in_period),0) as accepted_pre_vat_by_store_day,
-ROUND(safe_divide(accepted_post_vat, no_store*day_in_period),0) as accepted_post_vat_by_store_day,
+ROUND(safe_divide(accepted_pre_vat, no_store),0) as accepted_pre_vat_by_store,
+ROUND(safe_divide(accepted_post_vat, no_store),0) as accepted_post_vat_by_store,
 from ${ref("fact_circa_marketing_income_acceptance")} a
 left join store_ s on a.client_id = s.client_id 
