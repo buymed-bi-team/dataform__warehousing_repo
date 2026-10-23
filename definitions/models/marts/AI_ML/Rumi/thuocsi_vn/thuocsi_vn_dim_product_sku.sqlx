@@ -137,4 +137,4 @@ FROM ${ref('gold_buymed_vn2', 'dim_sku_sales_region_full')} AS s
         FROM ${source.platinum}.core_prd_account_account
         QUALIFY ROW_NUMBER() OVER(PARTITION BY username) = 1
     ) AS u ON s.cic_name = u.username
-WHERE sl.code NOT IN ('MEDC', 'MED_NT', 'TENDER', 'MEDX-HN', 'DENX', '9SUUUUUUUU', 'QMQEM8DN9F', 'UQRRRRRRRR', 'TAM_GIA', 'I1I4OQEM8D')
+WHERE sl.code NOT IN ('MEDC', 'MED_NT', 'MEDX-HN', 'DENX', '9SUUUUUUUU', 'QMQEM8DN9F', 'UQRRRRRRRR', 'TAM_GIA', 'I1I4OQEM8D')

@@ -47,7 +47,11 @@ WITH
                 ELSE a.customer_district_code
             END AS shipping_ward_code,
             total_discount,
-            a.warehouse_code,
+            COALESCE(
+                SUBSTR(a.sale_order_code, 3, 2)
+                , a.warehouse_code
+                , fc.fc_code
+              ) AS warehouse_code,
             SAFE_CAST(JSON_VALUE(a.invoice, '$.invoice_request') AS BOOLEAN) AS invoice_request,
             payment_method,
             CONCAT(
@@ -66,6 +70,7 @@ WITH
                 FROM  ${source.platinum}.warehouse_prd_core_delivery_order
                 GROUP BY ALL
             ) AS d ON a.order_id = d.admin_id
+            LEFT JOIN ${ref("gold_buymed_vn2", "dim_fc_service_area")} AS fc ON fc.service_area_code = a.province_code
         WHERE 1=1
             -- AND created_date >= "2022-01-01"
             AND a.created_date >= ${when(incremental(), `DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 1 MONTH)`, `"2025-01-01"`)}
@@ -161,7 +166,7 @@ WITH
             , a.order_id
             , sale_order_code
             , a.product_id
-            , CONCAT(a.product_id, "_", a.seller_code, "_", o.warehouse_code) AS sku_key
+            , CONCAT(sku.product_id, "_", sku.seller_code, "_", o.warehouse_code) AS sku_key
             , a.price AS unit_price
             , a.quantity AS ordered_quantity
             , a.total_price
@@ -184,6 +189,7 @@ WITH
             LEFT JOIN ${source.platinum}.seller_prd_core_seller AS s ON a.seller_code = s.code
             LEFT JOIN fact_order AS o ON a.order_id = o.order_id
             LEFT JOIN ${ref('gold_buymed_vn2','dim_geo_location')} AS g ON o.shipping_ward_code = g.location_code
+            LEFT JOIN ${ref('gold_buymed_vn2','dim_sku')} AS sku ON sku.sku_code = a.sku
         WHERE 1=1
             -- AND a.created_date >= "2025-01-01"
             AND a.created_date >= ${when(incremental(), `DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 1 MONTH)`, `"2025-01-01"`)}

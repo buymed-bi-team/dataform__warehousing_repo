@@ -1,0 +1,29 @@
+config {
+    type: "table",
+    description: `PIC: Ha.Lekim`,
+    bigquery: {
+        partitionBy: "created_date"
+    },
+    tags: ["custom_1h_past10"]
+}
+select 
+  a.created_date,
+  a.id as acceptance_id,
+  a.client_id, 
+  contract_no, 
+  customer_name, 
+  a.appendix_id, 
+  acceptance_no,  
+  sign_date as acceptance_sign_date, 
+  ap.vat_rate,
+  accepted_pre_vat, 
+  accepted_post_vat, 
+  start_date as period_start_date, 
+  end_date as period_end_date
+from buymed_circa_v2.marketing_income_mi_acceptance a
+left join buymed_circa_v2.marketing_income_mi_acceptance_period ap
+on a.id = ap.acceptance_id
+left join buymed_circa_v2.marketing_income_mi_period p
+on ap.period_id = p.id
+where status = 'active' and a.deleted_at IS NULL
+and a.client_id = 1
