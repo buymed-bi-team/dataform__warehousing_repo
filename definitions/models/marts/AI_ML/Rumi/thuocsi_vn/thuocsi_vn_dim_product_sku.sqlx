@@ -110,14 +110,18 @@ SELECT
         -- WHEN s.seller_code IN ("MEDX", "BML_INT", "MEDX_INT") THEN NULL
         WHEN s.seller_class = "EXTERNAL" THEN "lan.tran"
       END AS cic_name
-    , s.fv_code AS favorite_vendor_code
-    , s.favourite_vendor AS favorite_vendor_name
+    , IF(s.seller_class = 'INTERNAL', s.fv_code, s.seller_code) AS favorite_vendor_code
+    , IF(s.seller_class = 'INTERNAL', s.favourite_vendor, sel.supplier_name) AS favorite_vendor_name
+    , IF(s.seller_class = 'INTERNAL', ven.line_manager_combine, s.seller_code) AS line_manager_favorite_vendor_code
+    , IF(s.seller_class = 'INTERNAL', ven.commercial_supplier_name, sel.supplier_name) AS line_manager_favorite_vendor_name
     , s.catm_group
     , s.brand_type
     , p.chronic
     , p.essential
     , p.product_status
 FROM ${ref('gold_buymed_vn2', 'dim_sku_sales_region_full')} AS s
+    LEFT JOIN ${ref('gold_buymed_vn2', 'dim_seller')} AS sel ON s.seller_code = sel.supplier_code
+    LEFT JOIN ${ref('gold_buymed_vn2', 'dim_vendor')} AS ven ON s.fv_code = ven.supplier_code
     LEFT JOIN ${ref('gold_buymed_vn2', 'dim_product')} AS p ON s.product_id = p.product_id
     LEFT JOIN _cat2 AS c2 ON s.product_id = c2.product_id
     LEFT JOIN _cat3 AS c3 ON s.product_id = c3.product_id
@@ -133,12 +137,4 @@ FROM ${ref('gold_buymed_vn2', 'dim_sku_sales_region_full')} AS s
         FROM ${source.platinum}.core_prd_account_account
         QUALIFY ROW_NUMBER() OVER(PARTITION BY username) = 1
     ) AS u ON s.cic_name = u.username
-    LEFT JOIN (
-        SELECT
-            product_id
-            , fc_code
-            , pic
-        FROM buymed_external.seller_pic
-        QUALIFY ROW_NUMBER() OVER(PARTITION BY product_id, fc_code) = 1
-    ) AS sp ON sp.product_id = s.product_id AND sp.fc_code = s.fc_code
 WHERE sl.code NOT IN ('MEDC', 'MED_NT', 'TENDER', 'MEDX-HN', 'DENX', '9SUUUUUUUU', 'QMQEM8DN9F', 'UQRRRRRRRR', 'TAM_GIA', 'I1I4OQEM8D')
