@@ -1,0 +1,11 @@
+config {
+    type: 'view',
+    schema: "buymed_innovation",
+    description: `Price After Rebate in Vietnam Market`,
+    tags: ['AI_THUOCSI_VN']
+}
+
+SELECT a.*, b.supplier_name AS vendor_name
+FROM ${ref("gold_buymed_vn2", "fact_price_after_rebate")} AS a
+    LEFT JOIN ${ref("gold_buymed_vn2", "dim_vendor")} AS b ON a.vendor_code = b.supplier_code
+WHERE rebate_date >= DATE_TRUNC(CURRENT_DATE("+7"), MONTH) - INTERVAL 3 MONTH
