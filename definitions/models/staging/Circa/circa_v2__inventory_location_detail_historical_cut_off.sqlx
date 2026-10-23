@@ -17,98 +17,133 @@ js {
         dataset_lst.forEach(datasetId => {
             return_operations += `
 
-                CREATE TABLE IF NOT EXISTS ${datasetId}.inventory_location_detail_historical_cut_off
-                (
+            CREATE TABLE IF NOT EXISTS ${datasetId}.inventory_location_detail_historical_cut_off
+            (
+                id STRING
+                OPTIONS (description = ""),
+                lot_id STRING
+                OPTIONS (description = ""),
+                doc_code STRING
+                OPTIONS (description = ""),
+                doc_type STRING
+                OPTIONS (description = ""),
+                lot_date STRING
+                OPTIONS (description = ""),
+                sku_code STRING
+                OPTIONS (description = ""),
+                tax_rate NUMERIC
+                OPTIONS (description = ""),
+                client_id INT64
+                OPTIONS (description = ""),
+                created_at TIMESTAMP
+                OPTIONS (description = ""),
+                deleted_at TIMESTAMP
+                OPTIONS (description = ""),
+                product_id INT64
+                OPTIONS (description = ""),
+                updated_at TIMESTAMP
+                OPTIONS (description = ""),
+                location_id STRING
+                OPTIONS (description = ""),
+                on_hand_qty INT64
+                OPTIONS (description = ""),
+                seller_code STRING
+                OPTIONS (description = ""),
+                expired_date TIMESTAMP
+                OPTIONS (description = ""),
+                available_qty INT64
+                OPTIONS (description = ""),
+                source_doc_code STRING
+                OPTIONS (description = ""),
+                sale_order_numbers JSON
+                OPTIONS (description = ""),
+                is_cost_price_change BOOL
+                OPTIONS (description = ""),
+                cost_price_include_tax NUMERIC
+                OPTIONS (description = ""),
+                cost_price_without_tax INT64
+                OPTIONS (description = ""),
+                date_created_at DATE
+                OPTIONS (
+                description = "Created date of this record with VN timezone, PIC: DE"),
+                date_index INT64
+                OPTIONS (description = "Cutoff date in string format, PIC: DE"),
+                cutoff_date_index DATE
+                OPTIONS (description = "Cutoff date"))
+            PARTITION BY cutoff_date_index
+            CLUSTER BY date_created_at
+            OPTIONS (
+                description = "PIC: minhluu. This table stores daily snapshot versions taken at 2:00 AM (Vietnam time)");
 
-                    id STRING OPTIONS(description=""),
-                    lot_id STRING OPTIONS(description=""),
-                    doc_code STRING OPTIONS(description=""),
-                    doc_type STRING OPTIONS(description=""),
-                    lot_date STRING OPTIONS(description=""),
-                    sku_code STRING OPTIONS(description=""),
-                    tax_rate NUMERIC OPTIONS(description=""),
-                    client_id INT64 OPTIONS(description=""),
-                    created_at TIMESTAMP OPTIONS(description=""),
-                    deleted_at TIMESTAMP OPTIONS(description=""),
-                    product_id INT64 OPTIONS(description=""),
-                    updated_at TIMESTAMP OPTIONS(description=""),
-                    location_id STRING OPTIONS(description=""),
-                    on_hand_qty INT64 OPTIONS(description=""),
-                    seller_code STRING OPTIONS(description=""),
-                    expired_date TIMESTAMP OPTIONS(description=""),
-                    available_qty INT64 OPTIONS(description=""),
-                    source_doc_code STRING OPTIONS(description=""),
-                    sale_order_numbers JSON OPTIONS(description=""),
-                    is_cost_price_change BOOL OPTIONS(description=""),
-                    cost_price_include_tax NUMERIC OPTIONS(description=""),
-                    cost_price_without_tax INT64 OPTIONS(description=""),
-                    date_created_at DATE OPTIONS(description="Created date of this record with VN timezone, PIC: DE"),
-                    date_index INT64 OPTIONS(description="Cutoff date in string format, PIC: DE"),
-                    cutoff_date_index DATE OPTIONS(description="Cutoff date")
+            BEGIN TRANSACTION;
+
+            DELETE FROM buymed_circa_v2.inventory_location_detail_historical_cut_off
+            WHERE cutoff_date_index = CURRENT_DATE();
+
+            INSERT INTO ${datasetId}.inventory_location_detail_historical_cut_off
+            (
+                id,
+                lot_id,
+                doc_code,
+                doc_type,
+                lot_date,
+                sku_code,
+                tax_rate,
+                client_id,
+                created_at,
+                deleted_at,
+                product_id,
+                updated_at,
+                location_id,
+                on_hand_qty,
+                seller_code,
+                expired_date,
+                available_qty,
+                source_doc_code,
+                sale_order_numbers,
+                is_cost_price_change,
+                cost_price_include_tax,
+                cost_price_without_tax,
+                date_created_at,
+                date_index,
+                cutoff_date_index,
+                snapshot_time
                 )
-                PARTITION BY cutoff_date_index
-                CLUSTER BY date_created_at
-                OPTIONS(
-                    description = "PIC: minhluu. This table stores daily snapshot versions taken at 2:00 AM (Vietnam time)"
+                (
+                SELECT
+                    id,
+                    lot_id,
+                    doc_code,
+                    doc_type,
+                    lot_date,
+                    sku_code,
+                    tax_rate,
+                    client_id,
+                    created_at,
+                    deleted_at,
+                    product_id,
+                    updated_at,
+                    location_id,
+                    on_hand_qty,
+                    seller_code,
+                    expired_date,
+                    available_qty,
+                    source_doc_code,
+                    sale_order_numbers,
+                    is_cost_price_change,
+                    cost_price_include_tax,
+                    cost_price_without_tax,
+                    DATE(DATETIME(created_at, 'Asia/Ho_Chi_Minh')) AS date_created_at,
+                    CAST(
+                    FORMAT_TIMESTAMP('%y%m%d', TIMESTAMP(current_timestamp())) AS INT64)
+                    AS date_index,
+                    CURRENT_DATE() AS cutoff_date_index,
+                    CURRENT_TIMESTAMP() AS snapshot_time
+                FROM ${datasetId}.inventory_location_detail
                 );
 
-                INSERT INTO  ${datasetId}.inventory_location_detail_historical_cut_off
-        (    id
-                    ,lot_id
-                    ,doc_code
-                    ,doc_type
-                    ,lot_date
-                    ,sku_code
-                    ,tax_rate
-                    ,client_id
-                    ,created_at
-                    ,deleted_at
-                    ,product_id
-                    ,updated_at
-                    ,location_id
-                    ,on_hand_qty
-                    ,seller_code
-                    ,expired_date
-                    ,available_qty
-                    ,source_doc_code
-                    ,sale_order_numbers
-                    ,is_cost_price_change
-                    ,cost_price_include_tax
-                    ,cost_price_without_tax
-                    ,date_created_at
-                    ,date_index
-                    ,cutoff_date_index
-                )
-                (
-                    SELECT
+            COMMIT TRANSACTION;
 
-                        id
-                        ,lot_id
-                        ,doc_code
-                        ,doc_type
-                        ,lot_date
-                        ,sku_code
-                        ,tax_rate
-                        ,client_id
-                        ,created_at
-                        ,deleted_at
-                        ,product_id
-                        ,updated_at
-                        ,location_id
-                        ,on_hand_qty
-                        ,seller_code
-                        ,expired_date
-                        ,available_qty
-                        ,source_doc_code
-                        ,sale_order_numbers
-                        ,is_cost_price_change
-                        ,cost_price_include_tax
-                        ,cost_price_without_tax
-                        , DATE(DATETIME(created_at,'Asia/Ho_Chi_Minh')) as date_created_at
-                        , CAST(FORMAT_TIMESTAMP('%y%m%d', TIMESTAMP(current_timestamp())) as INT64) as date_index
-                        , CURRENT_DATE() as cutoff_date_index
-                    FROM ${datasetId}.inventory_location_detail
-                );
             `
         })
         return return_operations
