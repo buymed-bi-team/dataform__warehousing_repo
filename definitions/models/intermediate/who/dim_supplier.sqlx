@@ -89,6 +89,7 @@ SELECT
     , l.gdp_file_url
     , l.ddkkdd_date_of_issue
     , l.ddkkdd_file_url
+    , JSON_VALUE( s.extra_props, '$.only_sell_to_verified_customer') AS only_sell_to_verified_customer
 FROM        ${source.platinum}.seller_prd_core_seller s
 LEFT JOIN   ${source.platinum}.seller_prd_core_seller AS cmv on s.line_manager = cmv.code
 LEFT JOIN   ${ref('dim_employee')} as acc on s.pic_account_id = acc.employee_id
