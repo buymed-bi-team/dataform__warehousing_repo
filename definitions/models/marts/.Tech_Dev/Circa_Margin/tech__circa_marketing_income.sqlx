@@ -12,7 +12,7 @@ with store_ as (
   group by all
 )
 
-select a.*, no_store,
+select a.client_id, no_store,  acceptance_no, acceptance_sign_date, 
 ROUND(safe_divide(accepted_pre_vat, no_store),0) as accepted_pre_vat_by_store,
 ROUND(safe_divide(accepted_post_vat, no_store),0) as accepted_post_vat_by_store,
 from ${ref("fact_circa_marketing_income_acceptance")} a
