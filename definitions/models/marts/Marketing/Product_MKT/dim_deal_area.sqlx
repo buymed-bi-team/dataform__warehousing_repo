@@ -45,3 +45,4 @@ SELECT
 FROM ${source.platinum}.marketplace_prd_product_v2_deal d
 LEFT JOIN UNNEST(JSON_VALUE_ARRAY(area_codes)) as a
 LEFT JOIN region_code s ON REGEXP_REPLACE(a, r'MIEM(NAM|TRUNG|BAC)', r'MIEN\1') = s.service_area_code
+WHERE d.created_date >= DATE_TRUNC(CURRENT_DATE("+7"), MONTH) - INTERVAL 6 MONTH
