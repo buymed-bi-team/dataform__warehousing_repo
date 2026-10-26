@@ -11,7 +11,7 @@ WITH product_base_unit AS (
                    ,o.unit AS convert_unit
                    ,o.base_unit
                    ,o.convert_rate
-                   ,o.sale_allowed
+                 --  ,o.sale_allowed
                    ,o.status
     FROM buymed_circa_v2.product_master_retail_unit o 
     --WHERE status = 'ACTIVE'
@@ -88,7 +88,7 @@ WITH product_base_unit AS (
                    ,s.convert_unit AS unit
                    ,s.convert_rate
                    ,CASE WHEN t.unit IS NOT NULL THEN TRUE ELSE FALSE END AS is_thuocsi_unit
-                   ,s.sale_allowed
+                   --,s.sale_allowed
                    ,pr.web_status
                    ,s.base_unit AS is_base_unit
                    ,p.last_updated_at
