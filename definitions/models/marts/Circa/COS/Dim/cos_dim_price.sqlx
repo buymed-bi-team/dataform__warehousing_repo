@@ -175,9 +175,26 @@ WHERE is_expired = FALSE
 QUALIFY ROW_NUMBER() OVER (PARTITION BY product_id, sku_code ORDER BY created_at DESC) = 1
 ORDER BY o.created_at DESC
 )
+, retail_unit AS (
+
+     SELECT DISTINCT  product_id
+                    , unit
+                    , convert_rate
+                    , sale_allowed
+                    , purchase_allowed
+                    , default_purchase_unit
+                    , buymed_base_unit
+                    , consumer_sale_allowed
+                    , updated_at
+                     FROM buymed_circa_v2.product_retail_unit
+    WHERE client_id = 1 
+)
 
 -- thêm phần giá sau khi áp dụng deal
 SELECT b.* EXCEPT(last_price)
+    , rt.sale_allowed
+    , rt.purchase_allowed
+    , rt.default_purchase_unit
     , b.last_price AS last_purchase_price
     , p.discount_type
     , p.percent
@@ -223,4 +240,5 @@ SELECT b.* EXCEPT(last_price)
 FROM _all b
 LEFT JOIN promo p ON b.product_id = p.product_id AND b.sku_code = p.sku_code
 LEFT JOIN _all src ON p.product_id = src.product_id AND p.unit = src.unit AND b.sku_code = p.sku_code AND b.seller_code = src.seller_code
+LEFT JOIN retail_unit rt ON b.product_id = rt.product_id AND LOWER(b.unit) = LOWER(rt.unit)
 -- WHERE b.product_id = 1110
