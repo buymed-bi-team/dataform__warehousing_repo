@@ -7,7 +7,13 @@ config {
     },
    tags: ["custom_1h_past10"]
 }
-with raw_data as (
+with 
+purchase_data as (
+  select po_id, product_id, max(unit_price) unit_price 
+  from ${ref("fact_fin_circa_purchase_order_item")}
+  group by all
+)
+, raw_data as (
 SELECT
   p.pos_id,
   p.client_id,
@@ -20,7 +26,7 @@ SELECT
   b.product_id,
   b.unit,
   c.lot_id,
-  b.unit_price,
+  purchase_data.unit_price,
   b.tax_rate,
   poi.location_type,
   poi.location_detail_id,
@@ -44,6 +50,9 @@ LEFT JOIN ${ref("fact_fin_circa_inventory_allocation")} poi
     ON c.id = poi.item_ref_id
 left join buymed_circa_v2.product_master_retail_unit ru
  on b.product_id = ru.product_id and lower(b.unit) = lower(ru.unit)
+left join purchase_data  
+on a.purchase_order_id = purchase_data.po_id
+and b.product_id = purchase_data.product_id
 WHERE
   1=1
 )
