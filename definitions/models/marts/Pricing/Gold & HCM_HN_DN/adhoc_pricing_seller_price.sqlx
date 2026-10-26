@@ -127,7 +127,6 @@ select
     -- calculate price_seller_original
     if(
         promotion_price is not null,
-        -- promotion_price - service_fee,
         promotion_setting_price,
         if (retail_price_value > 1, retail_price_value, null)
     ) as price_seller_original,
@@ -142,7 +141,7 @@ select
             supplier_type in ("MARKET", "BIZ_HOUSEHOLD"),
             retail_price_value * (1 - (fullfilment_fee_seller + sale_fee_percent + 1.5 + 1) / 100),
             retail_price_value * (1 - (fullfilment_fee_seller + sale_fee_percent + 1) / 100)
-        ),
+        ) - IF(retail_price_type = 'FIXED_PRICE', logistic_fee + platform_fee, 0),
         null
     ) as seller_received_without_promo,
 
@@ -160,7 +159,7 @@ select
         retail_price_value > 1,
         retail_price_value * (fullfilment_fee_seller + sale_fee_percent + 1) / 100,
         null
-    ) as fee_without_promo,
+    ) + IF(retail_price_type = 'FIXED_PRICE', logistic_fee + platform_fee, 0) as fee_without_promo,
 
     -- calculate seller received with promotion
     -- Nếu bên chịu phí (tức field charge_deal_fee) là thuocsi.vn (tức value = "MARKETPLACE") thì lấy giá retail_price_value * (1 - seller_fee)
@@ -173,14 +172,12 @@ select
             when COALESCE(charge_fee, charge_deal_fee) = 'MARKETPLACE' and supplier_type not in ("MARKET", "BIZ_HOUSEHOLD")
                 then retail_price_value * (1 - (fullfilment_fee_seller + sale_fee_percent + 1) / 100)
             when COALESCE(charge_fee, charge_deal_fee) != 'MARKETPLACE' and supplier_type in ("MARKET", "BIZ_HOUSEHOLD")
-                -- then ( promotion_price - service_fee ) * (1 - (fullfilment_fee_seller + sale_fee_percent + 1.5 + 1) / 100)
                 then promotion_setting_price * (1 - (fullfilment_fee_seller + sale_fee_percent + 1.5 + 1) / 100)
             when COALESCE(charge_fee, charge_deal_fee) != 'MARKETPLACE' and supplier_type not in ("MARKET", "BIZ_HOUSEHOLD")
-                -- then ( promotion_price - service_fee )  * (1 - (fullfilment_fee_seller + sale_fee_percent + 1) / 100)
                 then promotion_setting_price  * (1 - (fullfilment_fee_seller + sale_fee_percent + 1) / 100)
         end,
         null
-    ) as seller_received_with_promo,
+    ) - IF(retail_price_type = 'FIXED_PRICE', logistic_fee + platform_fee, 0) as seller_received_with_promo,
 
     if (
         promotion_price is not null ,
@@ -200,9 +197,8 @@ select
             when COALESCE(charge_fee, charge_deal_fee) = 'MARKETPLACE'
                 then retail_price_value *  (fullfilment_fee_seller + sale_fee_percent + 1) / 100
             when COALESCE(charge_fee, charge_deal_fee) != 'MARKETPLACE'
-                -- then ( promotion_price - service_fee ) *  (fullfilment_fee_seller + sale_fee_percent+ 1) / 100
                 then promotion_setting_price *  (fullfilment_fee_seller + sale_fee_percent+ 1) / 100
         end,
         null
-    ) as fee_with_promo
+    )+ IF(retail_price_type = 'FIXED_PRICE', logistic_fee + platform_fee, 0) as fee_with_promo
 from get_columns

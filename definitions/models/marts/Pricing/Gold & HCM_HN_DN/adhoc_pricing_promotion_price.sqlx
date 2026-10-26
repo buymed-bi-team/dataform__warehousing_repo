@@ -132,7 +132,6 @@ WITH
             c.promotion_type as deal_type,
             c.charge_deal_fee,
             c.max_discount_value,
-            -- COALESCE(c.absolute_price, c.percentage_discount, c.campaign_price) as deal_value
             case
                 when upper(c.promotion_type) = 'ABSOLUTE' then c.absolute_price
                 when upper(c.promotion_type) = 'PRICE' then c.campaign_price
@@ -147,7 +146,6 @@ WITH
         where
             (a.sku_code = c.sku_code and c.sales_region_code= "00")
             or (a.sku_code = c.sku_code and a.sales_region_code = c.sales_region_code )
-            -- or (a.sku_code = c.sku_code and c.sales_region_code is null )
     )
 
 -- step 5: Join data result in step 3 in 4. Then, dedup sku in a sales region.
@@ -190,22 +188,17 @@ WITH
                 case
                     WHEN  upper(b.campaign_type) = "PERCENTAGE"
                         then
-                        --  a.display_price * ( 1 - b.campaign_value / 100)
                         if (
-                            -- external
                             a.seller_class = "EXTERNAL",
                             a.retail_price_value * ( 1 - b.campaign_value / 100) + a.service_fee,
-                            -- internal
                             a.display_price * ( 1 - b.campaign_value / 100)
                         )
                     WHEN  upper(b.campaign_type) = "ABSOLUTE" then
         -- +  In that code line "b.campaign_value > b.retail_price_value / 2", some situations campaign_value will use for display price
         -- but sometime display price = retail_price - campaign_value. This is cheat code
                         if(
-                            -- external and internal are same formula
                             b.campaign_value > b.retail_price_value / 2,
                             b.campaign_value,
-                            -- b.retail_price_value - b.campaign_value
                             a.retail_price_value - b.campaign_value + a.service_fee
                         )
                     WHEN  upper(b.campaign_type) = "PRICE" then b.campaign_value  -- external and internal are same formula
@@ -238,25 +231,19 @@ WITH
                         case
                             when a.seller_class = "EXTERNAL"
                                 and a.retail_price_value * (b.deal_value / 100) > max_discount_value
-                                -- and a.display_price * (b.deal_value / 100) > max_discount_value
                                 and max_discount_value > 0
-                            -- then a.retail_price_value - max_discount_value + a.service_fee
                             then a.display_price - max_discount_value
 
                             when a.seller_class = "EXTERNAL"
                             then a.retail_price_value * ( 1 - b.deal_value / 100) + a.service_fee
-                            -- then a.display_price * ( 1 - b.deal_value / 100)
 
                             when a.seller_class = "INTERNAL"
-                                -- and a.retail_price_value * (b.deal_value / 100) > max_discount_value
                                 and a.display_price * (b.deal_value / 100) > max_discount_value
                                 and max_discount_value > 0
-                            -- then a.retail_price_value - max_discount_value
                             then a.display_price - max_discount_value
 
                             when a.seller_class = "INTERNAL"
                             then a.display_price * ( 1 - b.deal_value / 100)
-                            -- then a.retail_price_value * ( 1 - b.deal_value / 100) + a.service_fee
                         end
                     WHEN  upper(b.deal_type) = "ABSOLUTE" then
                         CASE b.charge_deal_fee
@@ -282,7 +269,8 @@ WITH
                                 and max_discount_value > 0
                             then a.retail_price_value - max_discount_value
 
-                            else a.retail_price_value * ( 1 - b.deal_value / 100)
+                            when a.seller_class = "EXTERNAL" 
+                            then a.retail_price_value * ( 1 - b.deal_value / 100)
                         end
                     WHEN  upper(b.deal_type) = "ABSOLUTE" then b.deal_value
                 end ,
