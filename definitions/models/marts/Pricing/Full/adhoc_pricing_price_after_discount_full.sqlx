@@ -122,12 +122,20 @@ SELECT
         c.discount_type = "ABSOLUTE",
         c.avg_discount,
         ROUND(LEAST(a.sku_final_price * SAFE_CAST(c.percentage_discount AS FLOAT64) / 100, c.avg_discount), -2)
-    ) AS  product_voucher_discount
-    , IF(
-        d.discount_type = "ABSOLUTE",
-        d.avg_discount,
-        ROUND(LEAST(a.sku_final_price * SAFE_CAST(d.percentage_discount AS FLOAT64) / 100, d.avg_discount), -2)
-    ) AS  product_voucher_discount_layer_2
+    ) + COALESCE(
+            IF(
+                d.discount_type = "ABSOLUTE",
+                d.avg_discount,
+                ROUND(LEAST(a.sku_final_price * SAFE_CAST(d.percentage_discount AS FLOAT64) / 100, d.avg_discount), -2)
+            )
+            , 0
+        )
+    AS  product_voucher_discount
+    -- , IF(
+    --     d.discount_type = "ABSOLUTE",
+    --     d.avg_discount,
+    --     ROUND(LEAST(a.sku_final_price * SAFE_CAST(d.percentage_discount AS FLOAT64) / 100, d.avg_discount), -2)
+    -- ) AS  product_voucher_discount_layer_2
     , ROUND(
         a.sku_final_price - ROUND(a.sku_final_price * 0.005, -2) - ROUND(a.sku_final_price * 0.00256, -2)
             - IFNULL(
