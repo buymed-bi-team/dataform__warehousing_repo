@@ -17,7 +17,6 @@ WITH silver AS (
       WHEN created_time IS NOT NULL THEN DATE(DATETIME(created_time, 'Asia/Ho_Chi_Minh'))
       ELSE DATE('2099-01-01')
     END created_date,
-    CAST(NULL AS DATETIME) AS platinum_refresh
   FROM silver_buymed_vn.seller_prd_mis_cofund_campaign_week
   WHERE ingest_time >= CURRENT_TIMESTAMP() - INTERVAL 1 DAY
   QUALIFY ROW_NUMBER() OVER (_window) = 1
