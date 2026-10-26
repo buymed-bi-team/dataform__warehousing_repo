@@ -38,6 +38,7 @@ WITH
             LEFT JOIN UNNEST(JSON_VALUE_ARRAY(a, "$.area_codes")) AS b
             LEFT JOIN ${ref('dim_fc_service_area')} AS c ON c.service_area_code = COALESCE(b, "00")
         WHERE JSON_VALUE(a, '$.type') = "AREA"
+            AND area_code <> "MIENTRUNG"
     ),
 
     voucher AS (
@@ -171,6 +172,7 @@ SELECT
         , -2
     ) AS price_after_discount_exclude_sponsorship
     , c.voucher_code
+    , d.voucher_code AS voucher_code_layer_2
     -- , c.area_code
 FROM final_price AS a
     LEFT JOIN voucher AS c 
