@@ -75,13 +75,14 @@ WITH
                 when string(area_code) like "%MN_ADM%" then "MIENNAM"
                 when string(area_code) like "%107TQTAR1Y7G%" then "MIENNAM"
                 when string(area_code) like "%79%" then "MIENNAM"
-                when string(area_code) like "%MIENTRUNG%" then "MIENTRUNG"
-                when string(area_code) like "%MT_ADM%" then "MIENTRUNG"
-                when string(area_code) like "%528UQP72U1Y%" then "MIENTRUNG"
-                when string(area_code) like "%48%" then "MIENTRUNG"
-                when string(area_code) like "%00%" then "00"
+                -- when string(area_code) like "%MIENTRUNG%" then "MIENTRUNG"
+                -- when string(area_code) like "%MT_ADM%" then "MIENTRUNG"
+                -- when string(area_code) like "%528UQP72U1Y%" then "MIENTRUNG"
+                -- when string(area_code) like "%48%" then "MIENTRUNG"
+                -- when string(area_code) like "%00%" then "00"
+                when string(area_code) like "%00%" then sr.sales_region_code
             -- else string(area_code)
-                else sr.sales_region_code
+                -- else sr.sales_region_code
             end as sales_region_code,
 
             JSON_VALUE(a.extra_props, '$.reason') AS deal_reason,
@@ -142,10 +143,9 @@ WITH
             cost_price_of_deal
 
         from ${ref('dim_sku_sales_region_current')} a
-            cross join get_deal_products c
-        where
-            (a.sku_code = c.sku_code and c.sales_region_code= "00")
-            or (a.sku_code = c.sku_code and a.sales_region_code = c.sales_region_code )
+            LEFT JOIN get_deal_products c
+                ON a.sku_code = c.sku_code and a.sales_region_code = c.sales_region_code 
+        WHERE c.sku_code IS NOT NULL
     )
 
 -- step 5: Join data result in step 3 in 4. Then, dedup sku in a sales region.
