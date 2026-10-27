@@ -69,10 +69,13 @@ WITH events AS (
     , event_name
   FROM events
 )
-, book_attempt AS (
+  , book_attempt AS (
   SELECT
       order_code
-    , COUNTIF(ev_type = 'B' OR (ev_type = 'P' AND (prev_type IS NULL OR prev_type = 'T'))) AS n_book_attempt
+    , COUNTIF(
+        (ev_type = 'B' AND (prev_type IS NULL OR prev_type <> 'B'))   -- FORCE_DELIVERY_METHOD + BOOK_3PL liền nhau = 1 lần book
+        OR (ev_type = 'P' AND (prev_type IS NULL OR prev_type = 'T'))
+      ) AS n_book_attempt
   FROM (
     SELECT
         order_code
