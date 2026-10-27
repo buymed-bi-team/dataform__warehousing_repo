@@ -5,6 +5,7 @@ config {
     tags:["custom_1h_past20"],
     name: "circa_online_agg_leadtime"
 }
+
 WITH events AS (
   SELECT DISTINCT
       order_code
@@ -53,16 +54,48 @@ WITH events AS (
   FROM events
   GROUP BY order_code
 )
+-- Đếm số lần book xe: B = book chủ động, P = POS chờ giao, T = chuyến xe kết thúc (fail / huỷ)
+-- P chỉ tính là book mới khi trước đó chưa có chuyến nào hoặc chuyến trước đã kết thúc (prev = T)
+, book_typed AS (
+  SELECT
+      order_code
+    , CASE
+        WHEN ev_code IN ('BOOK_3PL', 'FORCE_DELIVERY_METHOD') THEN 'B'
+        WHEN REGEXP_CONTAINS(event_name, r'^SYNC_POS_ORDER/.+/WAIT_TO_DELIVER$') THEN 'P'
+        WHEN ev_code IN ('3PL_ORDER_CANCEL', 'CANCEL_SHIPPING_ORDER', '3PL_ORDER_FAIL_TO_DELIVER'
+                       , '3PL_ORDER_PICK_FAIL', 'BOOK_3PL_FAILED', 'RESET_FAILED_DELIVERY') THEN 'T'
+      END AS ev_type
+    , action_time
+    , event_name
+  FROM events
+)
+, book_attempt AS (
+  SELECT
+      order_code
+    , COUNTIF(ev_type = 'B' OR (ev_type = 'P' AND (prev_type IS NULL OR prev_type = 'T'))) AS n_book_attempt
+  FROM (
+    SELECT
+        order_code
+      , ev_type
+      , LAG(ev_type) OVER (PARTITION BY order_code ORDER BY action_time, event_name) AS prev_type
+    FROM book_typed
+    WHERE ev_type IS NOT NULL
+  )
+  GROUP BY order_code
+)
 
 , hw1 AS (
   SELECT
     a.*
   , p.* EXCEPT(order_code)
+  , COALESCE(b.n_book_attempt, 0) AS n_book_attempt
   , GREATEST(a.t_created, a.t_confirm) AS m1
   FROM agg a
   LEFT JOIN final_pos p USING (order_code)
+  LEFT JOIN book_attempt b USING (order_code)
   WHERE DATE(a.t_created, 'Asia/Ho_Chi_Minh') >= '2026-07-01'
 )
+
 , hw2  AS (SELECT *, GREATEST(COALESCE(m1, t_created), t_final_pos_assign)      AS m2  FROM hw1)
 , hw2b AS (SELECT *, GREATEST(COALESCE(m2, m1, t_created), t_processing)        AS m2b FROM hw2)
 , hw3  AS (SELECT *, GREATEST(COALESCE(m2b, m2, m1, t_created), t_book)         AS m3  FROM hw2b)
@@ -90,6 +123,7 @@ SELECT
   , final_store_name
   , is_prepaid
   , (n_reset_store > 0 OR n_pos_assign > 1) AS has_reset
+  , n_book_attempt AS no_book_delivery
   , has_wait_for_purchase
   , DATETIME(t_created,   'Asia/Ho_Chi_Minh') AS t_created
   , DATETIME(t_delivered, 'Asia/Ho_Chi_Minh') AS t_delivered
