@@ -49,6 +49,7 @@ SELECT DISTINCT
        ,(a.unit_price - a.cost_unit_price) * (b.received_quantity - COALESCE(x.quantity,0))                                 AS item_discount_amt -- tổng số tiền khuyến mãi actual của sản phẩm , đã trừ trả hàng
       --  ,c.code || "_" || a.sku || "_" || b.lot_date || "_" || b.tax_rate                                                    AS item_src_po_code
        ,a.seller_code
+       ,a.thuocsi_seller_code
        ,s.supplier_name 
        ,eo.name
        ,c.distributor_id
@@ -81,7 +82,7 @@ LEFT JOIN ${source.circa_os}.entity_owner AS eo ON a.seller_code = eo.seller_cod
 LEFT JOIN ${source.circa_os}.entity_distributor AS dis ON c.distributor_id = dis.id AND c.client_id = dis.client_id
 LEFT JOIN ${source.ref}.circa_pos_profile AS p ON c.pos_id = p.id AND c.client_id = p.client_id
 LEFT JOIN gold_buymed_vn2.circa_dim_retail_unit AS rt ON LOWER(a.unit) = LOWER(rt.convert_unit) AND a.product_id = rt.product_id
-LEFT JOIN gold_buymed_vn2.dim_supplier s ON a.seller_code = s.supplier_code 
+LEFT JOIN gold_buymed_vn2.dim_supplier s ON a.thuocsi_seller_code = s.supplier_code 
                                                     
 WHERE p.id IS NOT NULL
 GROUP BY ALL
