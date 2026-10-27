@@ -45,7 +45,6 @@ SELECT DISTINCT
        ,b.lot_date
       --  ,a.product_id || "_" || b.lot_date                                                                                   AS product_lot_date
       --  ,a.sku || "_" || b.lot_date || "_" || b.tax_rate                                                                     AS sku_lotdate_vat
-       ,il.location_type
        ,(a.unit_price - a.cost_unit_price) * (b.received_quantity - COALESCE(x.quantity,0))                                 AS item_discount_amt -- tổng số tiền khuyến mãi actual của sản phẩm , đã trừ trả hàng
       --  ,c.code || "_" || a.sku || "_" || b.lot_date || "_" || b.tax_rate                                                    AS item_src_po_code
        ,a.seller_code
