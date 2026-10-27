@@ -28,10 +28,12 @@ WITH
             voucher_code
             ,CASE
                 WHEN b LIKE "%MIENBAC%" THEN "MIENBAC"
+                WHEN b LIKE "%01%" THEN "MIENBAC"
                 WHEN b LIKE "%MIENNAM%" THEN "MIENNAM"
+                WHEN b LIKE "%79%" THEN "MIENNAM"
                 WHEN b = "00" THEN c.sales_region_code
                 WHEN b IS NULL THEN c.sales_region_code
-                ELSE c.sales_region_code
+                -- ELSE c.sales_region_code
             END AS area_code
         FROM ${ref('dim_voucher')}
             , UNNEST(JSON_QUERY_ARRAY(scopes)) AS a
@@ -93,7 +95,7 @@ WITH
             AND b.all_customer
             AND c.area_code IS NOT NULL
             AND b.voucher_code NOT IN (SELECT DISTINCT voucher_code FROM voucher AS v WHERE v.product_id = a.product_id AND v.seller_code = a.seller_code AND v.area_code = c.area_code)
-            AND charge_fee_type NOT IN (SELECT DISTINCT charge_fee_type FROM voucher AS v WHERE v.product_id = a.product_id AND v.seller_code = a.seller_code AND (v.area_code = c.area_code OR v.area_code = "00"))
+            AND charge_fee_type NOT IN (SELECT DISTINCT charge_fee_type FROM voucher AS v WHERE v.product_id = a.product_id AND v.seller_code = a.seller_code AND v.area_code = c.area_code)
         QUALIFY ROW_NUMBER() over (PARTITION BY product_id, a.seller_code, area_code ORDER BY mov1, a.min_sku_quantity, voucher_discount DESC, max_discount DESC, priority ) = 1
     ),
 
