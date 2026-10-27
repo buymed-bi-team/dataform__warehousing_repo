@@ -50,7 +50,7 @@ SELECT DISTINCT
       --  ,c.code || "_" || a.sku || "_" || b.lot_date || "_" || b.tax_rate                                                    AS item_src_po_code
        ,a.seller_code
        ,a.thuocsi_seller_code
-       ,s.supplier_name 
+       ,COALESCE(s.supplier_name, dis.name  ) AS supplier_name
        ,eo.name
        ,c.distributor_id
        ,dis.name                                                                                                          AS vendor  -- 
