@@ -110,17 +110,17 @@ with
 select
     *,
     -- calculate seller_fee (percentage)
-    if(
-        supplier_type in ("MARKET", "BIZ_HOUSEHOLD"),
-        fullfilment_fee_seller + sale_fee_percent + 1.5,
-        fullfilment_fee_seller + sale_fee_percent
-    ) as seller_fee_tax,
+    -- if(
+    --     supplier_type in ("MARKET", "BIZ_HOUSEHOLD"),
+    --     fullfilment_fee_seller + sale_fee_percent + 1.5,
+    --     fullfilment_fee_seller + sale_fee_percent
+    -- ) as seller_fee_tax,
 
-    if(
-        supplier_type in ("MARKET", "BIZ_HOUSEHOLD"),
-        1.5,
-        null
-    ) as seller_tax,
+    -- if(
+    --     supplier_type in ("MARKET", "BIZ_HOUSEHOLD"),
+    --     1.5,
+    --     null
+    -- ) as seller_tax,
 
     fullfilment_fee_seller + sale_fee_percent as seller_fee,
 
@@ -137,23 +137,20 @@ select
     -- calculate seller received without promotion = retail_price_value * (1 - seller_fee)
     if (
         retail_price_value > 1,
-        if(
-            supplier_type in ("MARKET", "BIZ_HOUSEHOLD"),
-            retail_price_value * (1 - (fullfilment_fee_seller + sale_fee_percent + 1.5 + 1) / 100),
-            retail_price_value * (1 - (fullfilment_fee_seller + sale_fee_percent + 1) / 100)
-        ) - IF(retail_price_type = 'FIXED_PRICE', logistic_fee + platform_fee, 0),
+        retail_price_value * (1 - (fullfilment_fee_seller + sale_fee_percent + 1) / 100)
+         - IF(retail_price_type = 'FIXED_PRICE', logistic_fee + platform_fee, 0),
         null
     ) as seller_received_without_promo,
 
-    if (
-        retail_price_value > 1,
-        if(
-            supplier_type in ("MARKET", "BIZ_HOUSEHOLD"),
-            retail_price_value * 1.5 / 100,
-            null
-        ),
-        null
-    ) as tax_without_promo,
+    -- if (
+    --     retail_price_value > 1,
+    --     if(
+    --         supplier_type in ("MARKET", "BIZ_HOUSEHOLD"),
+    --         retail_price_value * 1.5 / 100,
+    --         null
+    --     ),
+    --     null
+    -- ) as tax_without_promo,
 
     if (
         retail_price_value > 1,
@@ -167,29 +164,25 @@ select
     if (
         promotion_price is not null ,
         case
-            when COALESCE(charge_fee, charge_deal_fee) = 'MARKETPLACE' and supplier_type in ("MARKET", "BIZ_HOUSEHOLD")
-                then retail_price_value * (1 - (fullfilment_fee_seller + sale_fee_percent + 1.5 + 1) / 100)
-            when COALESCE(charge_fee, charge_deal_fee) = 'MARKETPLACE' and supplier_type not in ("MARKET", "BIZ_HOUSEHOLD")
+            when COALESCE(charge_fee, charge_deal_fee) = 'MARKETPLACE'
                 then retail_price_value * (1 - (fullfilment_fee_seller + sale_fee_percent + 1) / 100)
-            when COALESCE(charge_fee, charge_deal_fee) != 'MARKETPLACE' and supplier_type in ("MARKET", "BIZ_HOUSEHOLD")
-                then promotion_setting_price * (1 - (fullfilment_fee_seller + sale_fee_percent + 1.5 + 1) / 100)
-            when COALESCE(charge_fee, charge_deal_fee) != 'MARKETPLACE' and supplier_type not in ("MARKET", "BIZ_HOUSEHOLD")
+            when COALESCE(charge_fee, charge_deal_fee) != 'MARKETPLACE'
                 then promotion_setting_price  * (1 - (fullfilment_fee_seller + sale_fee_percent + 1) / 100)
         end,
         null
     ) - IF(retail_price_type = 'FIXED_PRICE', logistic_fee + platform_fee, 0) as seller_received_with_promo,
 
-    if (
-        promotion_price is not null ,
-        case
-            when COALESCE(charge_fee, charge_deal_fee) = 'MARKETPLACE' and supplier_type in ("MARKET", "BIZ_HOUSEHOLD")
-                then retail_price_value *  1.5 / 100
-            when COALESCE(charge_fee, charge_deal_fee) != 'MARKETPLACE' and supplier_type in ("MARKET", "BIZ_HOUSEHOLD")
-                -- then ( promotion_price - service_fee ) *  1.5 / 100
-                then promotion_setting_price *  1.5 / 100
-        end,
-        null
-    ) as tax_with_promo,
+    -- if (
+    --     promotion_price is not null ,
+    --     case
+    --         when COALESCE(charge_fee, charge_deal_fee) = 'MARKETPLACE' and supplier_type in ("MARKET", "BIZ_HOUSEHOLD")
+    --             then retail_price_value *  1.5 / 100
+    --         when COALESCE(charge_fee, charge_deal_fee) != 'MARKETPLACE' and supplier_type in ("MARKET", "BIZ_HOUSEHOLD")
+    --             -- then ( promotion_price - service_fee ) *  1.5 / 100
+    --             then promotion_setting_price *  1.5 / 100
+    --     end,
+    --     null
+    -- ) as tax_with_promo,
 
     if (
         promotion_price is not null ,
