@@ -74,10 +74,6 @@ with cogs as (
       rid.unit_price,
       rid.lot_id,
       rid.doc_code as po_code,
-      ild.id as location_detail_id,
-      ild.tax_rate,
-      ild.cost_price_include_tax,
-      ild.cost_price_without_tax,
       c.base_purchase_price,
       c.base_purchase_price_nonvat,
       po.po_code as ts_po_code,
@@ -90,8 +86,6 @@ with cogs as (
       ON ri.id = rid.transfer_item_id
     left join buymed_circa_v2.product_master_retail_unit ru
     on ri.product_id = ru.product_id and lower(ri.unit) = lower(ru.unit)
-    LEFT JOIN buymed_circa_v2.inventory_location_detail ild 
-    on rid.location_detail_id = ild.id
     LEFT JOIN cogs c
     on ri.product_id = c.product_id
     and rid.lot_id = c.lot_id
