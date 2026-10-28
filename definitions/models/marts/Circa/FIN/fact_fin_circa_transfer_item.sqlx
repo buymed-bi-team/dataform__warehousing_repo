@@ -24,15 +24,6 @@ with cogs as (
     FROM buymed_circa_v2.inventory_transfer_request r
   where  r.type = 'TRANSFER_OUT' 
 )
-, cte_rcv as ( SELECT
-      date(datetime_add(r.created_at, INTERVAL 7 hour)) created_date,
-      r.status,
-      r.code,
-      r.note,
-      related_transfer_request_id,
-    FROM buymed_circa_v2.inventory_transfer_request r
-  where  r.type <> 'TRANSFER_OUT'
-)
 , thuocsi_po as (
    SELECT
    po.created_date,
@@ -52,19 +43,17 @@ with cogs as (
     select code, string_agg(distinct po_code, ", ") po_code, count(distinct po_code) as no_po,
     string_agg(distinct seller_code, "," order by seller_code) seller_code,
     from (
-select distinct 
-t.code,
-coalesce(ts_po.po_code, note_value) as po_code,
-ts_po.seller_code,
-from cte_trf t
-left join unnest(REGEXP_EXTRACT_ALL(t.note,r"PO\d+")) as note_value
-left join cte_rcv r
-on t.id = r.related_transfer_request_id
-left join thuocsi_po ts_po
-on note_value = ts_po.po_code
-or t.code = ts_po.trf
-)
-group by all)
+        select distinct 
+            t.code,
+            coalesce(ts_po.po_code, note_value) as po_code,
+            ts_po.seller_code,
+        from cte_trf t
+        left join unnest(REGEXP_EXTRACT_ALL(t.note,r"PO\d+")) as note_value
+        left join thuocsi_po ts_po
+        on note_value = ts_po.po_code
+        or t.code = ts_po.trf
+        )
+    group by all)
 
     SELECT
       date(datetime_add(r.updated_at, INTERVAL 7 hour)) updated_date,
@@ -95,7 +84,6 @@ group by all)
       po.no_po,
       po.seller_code,
     FROM buymed_circa_v2.inventory_transfer_request r
-    -- LEFT JOIN rcv_table c on r.id = c.related_transfer_request_id
     LEFT JOIN buymed_circa_v2.inventory_transfer_item ri
       ON r.id = ri.transfer_request_id
     LEFT JOIN buymed_circa_v2.inventory_transfer_item_detail rid
