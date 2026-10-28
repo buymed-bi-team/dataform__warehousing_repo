@@ -76,7 +76,7 @@ WITH
                 -- when string(area_code) like "%00%" then "00"
                 when string(area_code) like "%00%" then sr.sales_region_code
             -- else string(area_code)
-                -- else sr.sales_region_code
+                else sr.sales_region_code
             end as sales_region_code,
 
             JSON_VALUE(a.extra_props, '$.reason') AS deal_reason,
