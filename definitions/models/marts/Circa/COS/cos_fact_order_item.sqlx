@@ -60,6 +60,7 @@ WITH base_data AS (
         ,oi.unit
         ,oi.unit_price
         ,CASE WHEN promotion_event_code IS NOT NULL AND promotion_event_code <> '' AND oi.discount_amount = 0 THEN system_price - unit_price
+             WHEN promotion_event_code IS NOT NULL AND promotion_event_code <> '' AND oi.discount_amount > 0 THEN oi.discount_amount
             WHEN o.channel = 'O2O' AND ol.origin_price IS NULL THEN oi.origin_price - unit_price
             WHEN o.channel = 'O2O' AND ol.origin_price IS NOT NULL THEN ol.origin_price - ol.price
             ELSE oi.discount_amount
@@ -67,6 +68,7 @@ WITH base_data AS (
 
         ,CASE
             WHEN promotion_event_code IS NOT NULL AND promotion_event_code <> '' AND oi.discount_amount = 0 THEN system_price
+            WHEN promotion_event_code IS NOT NULL AND promotion_event_code <> '' AND oi.discount_amount > 0 THEN  unit_price + oi.discount_amount
             WHEN o.channel <> 'O2O' THEN oi.discount_amount + oi.unit_price
             WHEN o.channel = 'O2O' AND ol.origin_price IS NULL THEN oi.origin_price
             ELSE ol.origin_price
