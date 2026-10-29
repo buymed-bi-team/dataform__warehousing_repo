@@ -45,7 +45,7 @@ with
         from ${source.platinum}.marketplace_prd_pricing_v2_setting
         where
             type = 'CUSTOMER_LEVEL'
-            and upper(code) = 'LEVEL_GOLD' -- LEVEL_PLATINUM LEVEL_SILVER
+            and upper(code) = 'LEVEL_PLATINUM' -- LEVEL_PLATINUM LEVEL_SILVER
         QUALIFY ROW_NUMBER() OVER (PARTITION BY type, code ORDER BY ingest_time DESC) = 1
     )
 
