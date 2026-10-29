@@ -6,7 +6,6 @@ config {
     },
     tags: ["gold_custom_20m", "custom_1h_past10_out_of_office","23h30","5h30"]
 }
-
 SELECT 
     o.code AS order_code,
     o.id AS order_id,
@@ -62,18 +61,23 @@ SELECT
     loyalty_point_rewarded AS total_loyalty_point_rewarded,
     loyalty_point_usage AS total_loyalty_point_usage,
     COALESCE(oo.delivery_method_fee,delivery_amount) AS delivery_fee,
+    oo.delivery_tracking_number,
+    oo.original_delivery_fee,
     oo.secondary_pay_method,
     oo.secondary_pay_amount,
+    oo.deliver_method,
+    oo.delivery_carrier_code,
+    oo.delivery_carrier,
     coalesce(oo.affiliate_tag, 'NON AFFILIATE') AS affiliate_tag,
     oo.affiliate_partner_code,
     oo.affiliate_pos_id,
     oo.province_name,
     oo.district_name,
     oo.ward_name
-FROM ${source.circa_os}.order_order o
-LEFT JOIN ${source.circa_os}.entity_customer e
+FROM lakehouse-prod-394907.buymed_circa_v2.order_order o
+LEFT JOIN lakehouse-prod-394907.buymed_circa_v2.entity_customer e
 on o.entity_id = e.id
-LEFT JOIN (select distinct id, email, name  from ${source.circa_os}.entity_entity) ee
+LEFT JOIN (select distinct id, email, name  from lakehouse-prod-394907.buymed_circa_v2.entity_entity) ee
 on o.created_by = ee.id
 LEFT JOIN (
   SELECT
@@ -81,7 +85,7 @@ LEFT JOIN (
     STRING_AGG(voucher_code,",") AS voucher_code,
     SUM(discount_amount) AS discount_amount
   FROM
-    ${source.circa_os}.order_order_voucher
+    lakehouse-prod-394907.buymed_circa_v2.order_order_voucher
   WHERE
     is_valid = TRUE
     AND discount_amount >0
@@ -89,7 +93,7 @@ GROUP BY ALL) v
 ON o.code = v.order_code
 left join ${ref("fact_fin_circa_order_online")} oo
 on o.reference_order_in_platform = oo.order_code
-LEFT JOIN ${source.circa_os}.order_order_survey os
+LEFT JOIN lakehouse-prod-394907.buymed_circa_v2.order_order_survey os
   ON o.id = os.order_id
 WHERE 1 = 1
   AND o.type IN ('ONLINE', 'OFFLINE')
