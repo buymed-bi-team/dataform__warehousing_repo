@@ -55,6 +55,7 @@ SELECT DISTINCT
        ,c.fulfillment_method                                                                                              AS channel
        ,p.code AS pos_code
        ,c.origin_po_id
+       ,c.source_type
 FROM ${source.circa_os}.order_purchase_order_item AS a
 LEFT JOIN ${source.circa_os}.order_purchase_order AS c ON a.purchase_order_id = c.id
 LEFT JOIN ${source.circa_os}.order_po_item_detail AS b ON a.id = b.po_item_id
@@ -86,6 +87,7 @@ GROUP BY ALL
 )
 SELECT a.* EXCEPT(origin_po_id)
        , quantity * COALESCE(convert_rate, 1) AS base_quantity
-       , b.source_type AS source_purchase
+       , CASE WHEN a.origin_po_id IS NOT NULL AND a.origin_po_id <> '' THEN b.source_type 
+              ELSE a.source_type END AS source_purchase
 FROM base_data a
 LEFT JOIN  ${source.circa_os}.order_purchase_order  b ON a.origin_po_id = b.id
