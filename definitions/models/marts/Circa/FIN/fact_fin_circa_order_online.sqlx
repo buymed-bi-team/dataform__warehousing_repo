@@ -56,12 +56,6 @@ SELECT DISTINCT
     c.pos_id,
     a.sale_order_code, 
     a.sale_order_status, 
-    b.delivery_carrier_code,
-    b.delivery_carrier,
-    b.delivery_tracking_number,
-    d.booking_date, 
-    d.delivered_date,
-    d.fee_amount AS original_delivery_fee,
     -- order has 2 payment methods, one is bussiness_wallet -- > track in wallet_paid_amount
     -- order has business_wallet as the only payment method --> track total_price as wallet_paid_amount
     coalesce(cast(JSON_EXTRACT_SCALAR(a.extra_props, '$.wallet_paid_amount') as int64),
@@ -77,11 +71,8 @@ SELECT DISTINCT
     mdm_district.name as district_name,
     mdm_province.name as province_name
 FROM ${source.platinum}.circa_online_prd_order_order a
-LEFT JOIN ${source.platinum}.circa_online_prd_order_sale_order b 
-ON a.sale_order_code = b.sale_order_code
 left join  pos_order c
 on a.order_code = c.reference_order_in_platform
-LEFT JOIN ${ref("fact_circa_online_transporting")} d on b.delivery_tracking_number = d.tracking_code
 LEFT JOIN affiliate_order e on a.order_code = e.order_code
 LEFT JOIN ${source.platinum}.circa_online_prd_consumer_affiliate_partner f
 ON JSON_EXTRACT_SCALAR(a.extra_props, '$.affiliate_partner_code') = f.code
