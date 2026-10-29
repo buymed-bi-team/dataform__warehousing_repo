@@ -16,7 +16,9 @@ status,
 payment_method, 
 cod_amount, 
 fee_amount, 
-created_date
+created_date,
+date(TIMESTAMP_SECONDS(cast(booking_time as int64)), "Asia/Ho_Chi_Minh") as booking_date,
+date(TIMESTAMP_SECONDS(cast(delivered_time as int64)), "Asia/Ho_Chi_Minh") as delivered_date,
 FROM platinum_buymed_vn.delivery_prd_transporting_shipping_order
 where 1=1
 and created_date >= DATE_TRUNC(CURRENT_DATE(),YEAR)
