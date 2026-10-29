@@ -117,3 +117,27 @@ AS (SELECT * FROM  ${ref("buymed_innovation", "thuocsi_vn_agg_competitor_price")
 
 CREATE OR REPLACE VIEW `rumi_buymed_vn.thuocsi_vn_agg_buymed_brand_marketshare`
 AS (SELECT * FROM  ${ref("buymed_innovation", "thuocsi_vn_agg_buymed_brand_marketshare")});
+
+
+
+-----------------------------------------------------------------------------------------------
+
+-- dim_product_fc_top500
+
+CREATE OR REPLACE VIEW `rumi_buymed_vn.dim_product_fc_top500`
+AS (SELECT * FROM  gold_buymed_vn2.dim_product_fc_top500);
+
+-- fact_product_fc_afs
+
+CREATE OR REPLACE VIEW `rumi_buymed_vn.fact_product_fc_afs`
+AS (SELECT * FROM  gold_buymed_vn2.fact_product_fc_afs);
+
+-- fact_product_pricing_competitor_update_price
+
+CREATE OR REPLACE VIEW `rumi_buymed_vn.fact_product_pricing_competitor_update_price`
+AS (SELECT * FROM  gold_buymed_vn2.fact_product_pricing_competitor_update_price);
+
+-- adhoc_product_fc_list_medx_seller
+
+CREATE OR REPLACE VIEW `rumi_buymed_vn.adhoc_product_fc_list_medx_seller`
+AS (SELECT * FROM  buymed_external.adhoc_product_fc_list_medx_seller);
