@@ -173,7 +173,7 @@ SELECT
       , 999
     ) AS inventory_price,
     JSON_VALUE(s.extra_props, '$.demand_classification_code') as sku_demand_class,
-    fv_vendor_fc.commitment_leadtime as fv_vendor_leadtime,
+    COALESCE(fv_vendor_fc.commitment_leadtime, seller_fc.commitment_leadtime) as fv_vendor_leadtime,
 
     s.use_skus_price,
     IFNULL(SAFE_CAST(JSON_VALUE(s.extra_props, "$.auto_update_status") AS BOOLEAN), FALSE) AS auto_update_status,
@@ -211,6 +211,8 @@ FROM cte_full AS cte
         ON sup.supplier_code = s.seller_code
     LEFT JOIN ${ref('dim_supplier_fc')} AS fv_vendor_fc
         ON CONCAT(fv.vendor_code, "_", cte.fc_code) = fv_vendor_fc.supplier_fc_code
+    LEFT JOIN ${ref('dim_supplier_fc')} AS seller_fc
+        ON CONCAT(s.seller_code, "_", cte.fc_code) = seller_fc.supplier_fc_code
     LEFT JOIN ${ref('dim_product_sales_region')} AS psr 
         ON psr.product_id = s.product_id AND psr.fc_code = cte.fc_code
     LEFT JOIN ${ref('dim_vendor')} AS vd
