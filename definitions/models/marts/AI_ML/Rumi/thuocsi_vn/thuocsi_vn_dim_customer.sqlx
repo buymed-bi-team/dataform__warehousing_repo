@@ -1,9 +1,13 @@
 config {
-    type: 'table',
+    type: 'operations',
     schema: "buymed_innovation",
     description: `Customer in the Vietnam marketplace.`,
     tags: ['AI_THUOCSI_VN', 'custom_1h_past10']
 }
+
+TRUNCATE TABLE buymed_innovation.thuocsi_vn_dim_customer;
+
+INSERT INTO buymed_innovation.thuocsi_vn_dim_customer
 
 WITH
     cte AS (
@@ -13,6 +17,7 @@ WITH
             , a.user_activated_at
             , a.user_last_login
             , a.customer_name
+            , CONCAT('xxxx', RIGHT(a.customer_phone, 6)) AS customer_phone
             , a.customer_status
             , a.business_scope AS business_type
             -- , b.customer_tag_priority
@@ -38,6 +43,7 @@ WITH
             , NULL
             , NULL
             , name
+            , ''
             , status
             , "HOSPITAL"
             -- , "3. TENDER"
