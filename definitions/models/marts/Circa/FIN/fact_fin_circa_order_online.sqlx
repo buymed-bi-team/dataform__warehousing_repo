@@ -80,7 +80,7 @@ LEFT JOIN lakehouse-prod-394907.platinum_buymed_vn.circa_online_prd_order_sale_o
 ON a.sale_order_code = b.sale_order_code
 left join  pos_order c
 on a.order_code = c.reference_order_in_platform
-LEFT JOIN ${ref("fact_circa_online_transporting")} d on b.delivery_tracking_number = d.tracking_code
+LEFT JOIN gold_buymed_vn2.fact_circa_online_transporting d on b.delivery_tracking_number = d.tracking_code
 LEFT JOIN affiliate_order e on a.order_code = e.order_code
 LEFT JOIN lakehouse-prod-394907.platinum_buymed_vn.circa_online_prd_consumer_affiliate_partner f
 ON JSON_EXTRACT_SCALAR(a.extra_props, '$.affiliate_partner_code') = f.code
