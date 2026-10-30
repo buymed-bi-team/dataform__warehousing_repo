@@ -30,23 +30,16 @@ SELECT
     DATE(o.picking_at, 'Asia/Ho_Chi_Minh') AS picking_date,
     DATETIME(o.picking_at, 'Asia/Ho_Chi_Minh') AS picking_at,
     o.delivery_type,
-    COALESCE(oo.payment_method, 
-        o.payment_method) payment_method,
+    COALESCE(oo.payment_method,  o.payment_method) payment_method,
     o.note,
     coalesce(concat('0', right(oo.customer_phone, 9)), 
         if(e.phone_number LIKE '%000000000%', o.code, concat('0', right(e.phone_number, 9))), 
         o.code) as customer_id,
     v.voucher_code,
-    coalesce(concat('0', right(oo.customer_phone, 9)), 
-        concat('0', right(e.phone_number, 9))) as phone_number,
-    coalesce(oo.customer_name,
-        e.name) as customer_name,
+    coalesce(concat('0', right(oo.customer_phone, 9)),  concat('0', right(e.phone_number, 9))) as phone_number,
+    coalesce(oo.customer_name, e.name) as customer_name,
     ee.email as employee_email,
     ee.name as employee_name,
-    case 
-        when os.rating is not null then 1 
-        else 0 
-        end as is_have_survey,
     COALESCE(oo.wallet_paid_amount, 0) as business_amount,
     COALESCE(oo.final_delivery_total_price - oo.wallet_paid_amount, 
             oo.total_price - oo.wallet_paid_amount,
@@ -61,13 +54,8 @@ SELECT
     loyalty_point_rewarded AS total_loyalty_point_rewarded,
     loyalty_point_usage AS total_loyalty_point_usage,
     COALESCE(oo.delivery_method_fee,delivery_amount) AS delivery_fee,
-    oo.delivery_tracking_number,
-    oo.original_delivery_fee,
     oo.secondary_pay_method,
     oo.secondary_pay_amount,
-    oo.deliver_method,
-    oo.delivery_carrier_code,
-    oo.delivery_carrier,
     coalesce(oo.affiliate_tag, 'NON AFFILIATE') AS affiliate_tag,
     oo.affiliate_partner_code,
     oo.affiliate_pos_id,
@@ -93,8 +81,6 @@ GROUP BY ALL) v
 ON o.code = v.order_code
 left join ${ref("fact_fin_circa_order_online")} oo
 on o.reference_order_in_platform = oo.order_code
-LEFT JOIN lakehouse-prod-394907.buymed_circa_v2.order_order_survey os
-  ON o.id = os.order_id
 WHERE 1 = 1
   AND o.type IN ('ONLINE', 'OFFLINE')
   AND o.status not in ('CANCELED','PENDING')

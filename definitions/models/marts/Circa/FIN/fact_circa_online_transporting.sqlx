@@ -15,7 +15,6 @@ with transporting_shipping_order as (
     SELECT tracking_code, 
         reference_code, 
         from_customer_name, 
-        from_customer_address, 
         status as deliver_status, 
         payment_method, 
         cod_amount, 
@@ -37,7 +36,13 @@ select
     a.delivery_tracking_number,
     a.status as so_status,
     a.created_date,
-    b.* except(created_date, tracking_code),
+    b.from_customer_name,
+    b.deliver_status,
+    b.payment_method,
+    b.cod_amount,
+    b.fee_amount as delivery_fee,
+    b.booking_date,
+    coalesce(b.delivered_date, c.delivery_date) as delivered_date,
     c.delivery_method_fee as delivery_buyer_fee
 from ${source.platinum}.circa_online_prd_order_sale_order a
 left join transporting_shipping_order b on a.delivery_tracking_number = b.tracking_code
