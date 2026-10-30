@@ -43,7 +43,8 @@ select
     b.fee_amount as delivery_fee,
     b.booking_date,
     coalesce(b.delivered_date, c.delivery_date) as delivered_date,
-    c.delivery_method_fee as delivery_buyer_fee
+    c.delivery_method_fee as delivery_buyer_fee,
+    JSON_VALUE(a.extra_props, "$.sale_order_note") sale_order_note
 from ${source.platinum}.circa_online_prd_order_sale_order a
 left join transporting_shipping_order b on a.delivery_tracking_number = b.tracking_code
 left join ${ref("fact_fin_circa_order_online")} c on a.sale_order_code = c.sale_order_code
