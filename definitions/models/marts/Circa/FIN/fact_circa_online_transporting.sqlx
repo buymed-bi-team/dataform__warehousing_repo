@@ -39,7 +39,7 @@ select
     a.created_date,
     b.* except(created_date, tracking_code),
     c.delivery_method_fee as delivery_buyer_fee
-from lakehouse-prod-394907.platinum_buymed_vn.circa_online_prd_order_sale_order a
+from ${source.platinum}.circa_online_prd_order_sale_order a
 left join transporting_shipping_order b on a.delivery_tracking_number = b.tracking_code
 left join ${ref("fact_fin_circa_order_online")} c on a.sale_order_code = c.sale_order_code
 where a.created_date >= ${start_date} and a.delivery_tracking_number is not null
