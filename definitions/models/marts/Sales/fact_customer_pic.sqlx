@@ -83,4 +83,5 @@ WITH
 SELECT
     *
 FROM final
+WHERE customer_group IS NOT NULL AND customer_group <> ''
 QUALIFY ROW_NUMBER() OVER(PARTITION BY customer_id, month) =1
