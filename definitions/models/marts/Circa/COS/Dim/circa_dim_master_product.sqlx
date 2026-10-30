@@ -58,7 +58,7 @@ WITH  t AS (
           ,is_combo
           ,is_gift
           ,is_etc
-          ,ARRAY_TO_STRING(JSON_VALUE_ARRAY(image_urls), ', ') AS image_urls
+          ,REGEXP_REPLACE(ARRAY_TO_STRING(JSON_VALUE_ARRAY(image_urls), ', '), r'storage.googleapis.com', 'cdn-gcs.thuocsi.vn') AS image_urls
           ,price_type
           ,tp.chronic
           ,ts.sku_system_status AS thuocsi_product_status
