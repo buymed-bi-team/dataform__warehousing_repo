@@ -23,6 +23,7 @@ SELECT p.* except(thuocsi_id)
       END AS actual_status
       , m.name AS province_name
       , d.name AS district_name
+      , w.name AS ward_name
 FROM ${source.circa_os}.entity_pos_profile p 
 LEFT JOIN (SELECT * FROM ${source.external}.circa_store_status 
 
@@ -30,6 +31,7 @@ LEFT JOIN (SELECT * FROM ${source.external}.circa_store_status
           ) s ON p.code = s.pos_code
 LEFT JOIN buymed_circa_v2.mdm_province m ON p.province = m.code
 LEFT JOIN buymed_circa_v2.mdm_district d ON p.district= d.code AND d.province_code = m.code
+LEFT JOIN buymed_circa_v2.mdm_ward w ON p.district= w.district_code AND w.province_code = m.code AND w.code = p.ward
 WHERE type IN ('CIRCA', 'FS','OTHER')
   AND p.code NOT IN ('POS0006','POS0030','POS0001','POS0047','POS0020','POS0020')
 

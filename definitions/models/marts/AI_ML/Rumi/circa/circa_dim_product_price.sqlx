@@ -6,20 +6,6 @@ config {
 }
 
 WITH base_data AS (
--- SELECT DISTINCT product_id
---                ,seller_code
---                ,unit
---                ,convert_rate
---                ,sale_unit_price AS sales_price
---                ,price_af_discount AS sales_price_after_discount
---                ,discount_type
---                , client_id
---              --  ,CONCAT(client_id, "_", product_id) AS product_id_key
---                ,client_type
---                ,client_name
--- FROM ${ref("gold_buymed_vn2", "cos_adhoc_product_price_fs")}
-
--- UNION ALL
 
 SELECT DISTINCT product_id
                ,seller_code
@@ -29,7 +15,6 @@ SELECT DISTINCT product_id
                ,price_af_discount AS sales_price_after_discount
                ,discount_type
                ,1 AS client_id
-              -- ,CONCAT(client_id, "_", product_id) AS product_id_key
 FROM ${ref("gold_buymed_vn2", "cos_dim_price")}
 WHERE seller_code = 'CIRCA'
 ), ts_unit AS (
