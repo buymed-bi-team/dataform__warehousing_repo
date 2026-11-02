@@ -1,0 +1,13 @@
+config {
+    type: "table", 
+    description: 
+        `PIC: nguyen.tran; 
+        Type: Table; 
+        `,
+    tags: ["custom_1h_past10"],
+}
+
+SELECT
+*
+FROM ${source.external}.import_product_tayau
+QUALIFY ROW_NUMBER() OVER(PARTITION BY ts_product_id ORDER BY sthink_product_code) = 1
