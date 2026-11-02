@@ -278,7 +278,8 @@ WITH
 
       , da.discount_amount
       , sha.shadow_order_id
-    FROM ${source.platinum}.marketplace_prd_order_v2_order AS a
+      , SAFE_CAST(JSON_VALUE(a.extra_props, '$.membership_fee') AS INT64) AS membership_fee    
+      FROM ${source.platinum}.marketplace_prd_order_v2_order AS a
       LEFT JOIN customer_rating r 
         ON a.order_id=r.order_id
       LEFT JOIN return_amount AS b 
