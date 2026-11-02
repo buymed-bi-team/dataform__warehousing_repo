@@ -10,3 +10,4 @@ config {
 SELECT
 *
 FROM ${source.external}.import_product_tayau
+QUALIFY ROW_NUMBER() OVER(PARTITION BY ts_product_id ORDER BY sthink_product_code) = 1
