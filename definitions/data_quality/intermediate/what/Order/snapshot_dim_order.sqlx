@@ -8,7 +8,7 @@ config {
 IF (
     ( SELECT COUNT(1) FROM `lakehouse-prod-394907.dataform_assertions.assert_dim_order_primary_key` ) <> 0) 
 THEN 
-    CREATE OR REPLACE SNAPSHOT TABLE dataform_assertions.dim_order_${datetime.current_datetime()}
+    CREATE SNAPSHOT TABLE dataform_assertions.dim_order_${datetime.current_datetime()}
     CLONE ${ref(`dim_order`)};
 
     CREATE OR REPLACE TABLE dataform_assertions.marketplace_prd_order_v2_order_dim_order_${datetime.current_datetime()}
