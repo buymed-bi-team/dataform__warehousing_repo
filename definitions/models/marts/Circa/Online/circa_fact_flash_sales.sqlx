@@ -61,8 +61,8 @@ SELECT a.*
       , cnt_view AS product_view 
       , cnt_add_to_cart 
       , COUNT(DISTINCT d.order_code) AS purchase
-      , ROUND(pr.deal_price * (1 - a.extra_pct / 100), -2) AS display_web_price
-      , ROUND(1 - ROUND(pr.deal_price * (1 - a.extra_pct / 100), -2) / pr.sale_price, 4) AS total_pct_discount
+      , ROUND(COALESCE(pr.deal_price ,pr.sale_price) * (1 - a.extra_pct / 100), -2) AS display_web_price
+      , ROUND(1 - ROUND(COALESCE(pr.deal_price ,pr.sale_price) * (1 - a.extra_pct / 100), -2) / pr.sale_price, 4) AS total_pct_discount
 FROM product a 
 LEFT JOIN product_view b ON a.date = b.created_date 
                         AND a.product_id = b.product_id 
