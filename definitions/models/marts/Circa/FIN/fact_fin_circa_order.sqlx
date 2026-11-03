@@ -40,7 +40,7 @@ SELECT
     coalesce(oo.customer_name, e.name) as customer_name,
     ee.email as employee_email,
     ee.name as employee_name,
-    COALESCE(oo.wallet_paid_amount, 0) as business_amount,
+    COALESCE(oo.wallet_paid_amount, o.business_amount) as business_amount,
     COALESCE(oo.final_delivery_total_price - oo.wallet_paid_amount, 
             oo.total_price - oo.wallet_paid_amount,
             total_amount)  as total_amount,
