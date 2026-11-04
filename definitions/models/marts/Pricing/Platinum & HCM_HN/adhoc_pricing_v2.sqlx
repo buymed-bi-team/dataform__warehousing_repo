@@ -83,7 +83,12 @@ WITH
                 ELSE "DISPLAY"
             END AS sku_display_price_type,
             e.price_after_discount,
-            e.price_after_discount_exclude_sponsorship
+            e.price_after_discount_exclude_sponsorship,
+            e.voucher_code,
+            e.voucher_code_layer_2,
+            b.deal_code,
+            b.campaign_code,
+            b.deal_value
         FROM ${ref('adhoc_pricing_display_price')} AS a
             LEFT JOIN ${ref('adhoc_pricing_promotion_price')} AS b 
                 ON a.sku_code = b.sku_code AND a.sales_region_code = b.sales_region_code
