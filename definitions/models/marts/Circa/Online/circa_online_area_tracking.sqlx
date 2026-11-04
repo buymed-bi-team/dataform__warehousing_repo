@@ -141,14 +141,15 @@ FROM platinum_buymed_vn.circa_online_prd_product_sell_area
   LEFT JOIN province_area_map m ON dp.province_code = m.province_code
   WHERE o.type = 'ONLINE'
     AND o.status = 'COMPLETED'
-    AND o.created_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY)
+    AND DATE(o.created_at) >= DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY)
+    AND oi.created_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY)
   GROUP BY ALL
 ), traffic AS (
   SELECT DISTINCT product_id
                   ,COUNT (DISTINCT CASE WHEN event_type = 'product_view' THEN mg_id END ) AS cnt_product_view
                   ,COUNT (DISTINCT CASE WHEN event_type = 'add_to_cart' THEN mg_id END ) AS cnt_add_to_cart
   FROM platinum_buymed_vn.circa_online_prd_consumer_tracking_events
-  WHERE DATE(created_time) >= DATE_SUB(CURRENT_DATE(), INTERVAL 28 DAY)
+  WHERE DATE(created_time) >= DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY)
   GROUP BY ALL
 )
 , cancel_stock AS (
