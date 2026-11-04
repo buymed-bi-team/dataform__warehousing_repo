@@ -54,7 +54,7 @@ SELECT
     loyalty_point_rewarded AS total_loyalty_point_rewarded,
     loyalty_point_usage AS total_loyalty_point_usage,
     COALESCE(oo.delivery_method_fee,delivery_amount) AS delivery_fee,
-    coalesce(oo.secondary_pay_method, if(o.business_amount >0, 'BUSINESS_WALLET', NULL)) secondary_pay_method,
+    coalesce(oo.secondary_pay_method, if(o.business_amount >0, o.payment_method, NULL)) secondary_pay_method,
     oo.secondary_pay_amount,
     coalesce(oo.affiliate_tag, 'NON AFFILIATE') AS affiliate_tag,
     oo.affiliate_partner_code,
