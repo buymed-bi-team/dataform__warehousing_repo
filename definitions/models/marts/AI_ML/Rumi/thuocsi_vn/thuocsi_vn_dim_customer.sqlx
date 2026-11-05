@@ -33,6 +33,7 @@ WITH
             , DATE(a.last_purchase) AS last_order_date
             , c.urban_rural
             , a.membership_type
+            , 'THUOCSI' AS system
         FROM ${ref('gold_buymed_vn2', 'dim_customer')} AS a
             -- LEFT JOIN gold_buymed_vn2.dim_customer_tag_priority AS b USING(customer_id)
             LEFT JOIN ${ref("gold_buymed_vn2", "dim_geo_location")} AS c ON a.location_code = c.location_code
@@ -62,6 +63,7 @@ WITH
                 ELSE "Rural"
             END 
             , ""
+            , "TAYAU"
         FROM platinum_buymed_vn.tender_prd_core_tender_beneficiaries AS a
         LEFT JOIN (
                 SELECT
@@ -81,6 +83,17 @@ SELECT
     cte.*
     , b.pharmacy_name
     , c.segment_name AS adhoc_segment_mkt
+    , IFNULL(d.optimize_cart_count, 0) AS optimize_cart_count
 FROM cte 
     LEFT JOIN ${ref('gold_buymed_vn2', 'pharmacy_name')} AS b ON cte.customer_id = b.customer_id
     LEFT JOIN buymed_external.import_adhoc_customer_segment_MKT AS c ON cte.customer_id = c.customer_id
+    LEFT JOIN (
+        SELECT 
+            customer_id
+            , COUNT(1) AS optimize_cart_count
+        FROM ${source.platinum}.marketplace_prd_customer_history_loyalty
+        WHERE 1=1
+            AND created_date >= '2026-10-01'
+            AND reason = 'OPTIMIZE_CART'
+        GROUP BY ALL
+    ) AS d ON d.customer_id = cte.customer_id
