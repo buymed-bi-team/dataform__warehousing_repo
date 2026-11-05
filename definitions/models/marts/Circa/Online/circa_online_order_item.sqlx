@@ -58,10 +58,11 @@ SELECT
   ,product_name
   
 FROM base_data a
-LEFT JOIN ${source.ref}.dim_promotion_event_circa d  ON a.promotion_event_id = d.id
-LEFT JOIN ${source.ref}.circa_dim_master_product p on a.product_id = p.product_id
+LEFT JOIN  ${source.ref}.dim_promotion_event_circa  d  ON a.promotion_event_id = d.id
+LEFT JOIN  ${source.ref}.circa_dim_master_product p on a.product_id = p.product_id
 LEFT JOIN ${ref('circa_dim_retail_unit')} cv  ON cv.product_id = a.product_id AND cv.convert_unit = a.unit  
 )
+
 SELECT i.*
        ,purchase_note
        ,po_code
@@ -69,4 +70,4 @@ SELECT i.*
        ,ordered_quantity
        ,source_type
 FROM final i
-LEFT JOIN  ${source.ref}.cos_fact_order_item_demand o ON i.order_code = o.reference_order_in_platform AND i.product_client_id = o.product_client_id AND i.unit = o.unit
+LEFT JOIN ${ref('cos_fact_order_item_demand')} o ON i.order_code = o.reference_order_in_platform AND i.product_client_id = o.product_client_id AND i.unit = o.unit
