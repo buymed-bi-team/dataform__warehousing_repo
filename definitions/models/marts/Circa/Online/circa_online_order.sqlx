@@ -94,7 +94,7 @@ SELECT TIMESTAMP_ADD(CURRENT_TIMESTAMP(), INTERVAL 7 HOUR)                      
       , CASE WHEN m.phone_number IS NOT NULL THEN true ELSE false END AS is_regist
       , JSON_VALUE(o.extra_props, '$.sales_platform')                                   AS sales_platform
       , JSON_VALUE(o.extra_props, '$.platform_discount')                                AS platform_discount
-      , JSON_VALUE(o.extra_props, '$.sales_channel')                                    AS fulfillment_type 
+      , JSON_VALUE(o.extra_props, '$.sales_channel')                                    AS sales_channel 
       ,  JSON_VALUE(o.extra_props, '$.fulfillment_type')                                AS fulfillment_type
 FROM ${source.platinum}.circa_online_prd_order_order o 
 LEFT JOIN (
