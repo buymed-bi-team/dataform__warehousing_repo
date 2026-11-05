@@ -1,0 +1,48 @@
+
+config {
+  type: "view",
+  schema: "platinum_buymed_vn",
+  name: "warehouse_prd_inbound_waiting_inbound_item",
+  description : `
+  PIC: long.nguyen
+  Partition by: created date
+  `,
+  tags:["platinum","warehouse_prd_inbound"]
+}
+
+WITH silver AS (
+  SELECT
+    `key`, `mg_id`, `sku`, `warehouse_code`, `confirm_date`, `image_url`, `last_job_time`, `last_updated_time`, `name`, `order_list`, `order_quantity`, `order_total`, `po_awaiting_handover_list`, `po_list`, `po_normal_list`, `po_total`, `po_waiting_list`, `product_id`, `waiting_details`, `waiting_hold_quantity`, `waiting_inbound_quantity`, `waiting_po_it_eligible_quantity`, `waiting_po_it_quantity`, `waiting_po_normal_quantity`, `waiting_po_quantity`, `waiting_transfer_eligible_quantity`, `waiting_transfer_quantity`, `synced_at`, `extra_props`, `action`, `ingest_time`,
+    DATE(DATETIME(silver_buymed_vn.MONGOID_TIMESTAMP(mg_id), 'Asia/Ho_Chi_Minh'))
+      AS created_date,
+    CAST(NULL AS DATETIME) AS platinum_refresh
+  FROM silver_buymed_vn.warehouse_prd_inbound_waiting_inbound_item
+  WHERE ingest_time >= CURRENT_TIMESTAMP() - INTERVAL 1 DAY
+  QUALIFY ROW_NUMBER() OVER (_window) = 1
+  WINDOW _window AS (
+    PARTITION BY mg_id
+    ORDER BY synced_at DESC,
+      IF(action='d',3, IF(action='u',2,1)) DESC,
+      last_updated_time DESC
+  )
+),
+
+platinum AS (
+  SELECT
+    `key`, `mg_id`, `sku`, `warehouse_code`, `confirm_date`, `image_url`, `last_job_time`, `last_updated_time`, `name`, `order_list`, `order_quantity`, `order_total`, `po_awaiting_handover_list`, `po_list`, `po_normal_list`, `po_total`, `po_waiting_list`, `product_id`, `waiting_details`, `waiting_hold_quantity`, `waiting_inbound_quantity`, `waiting_po_it_eligible_quantity`, `waiting_po_it_quantity`, `waiting_po_normal_quantity`, `waiting_po_quantity`, `waiting_transfer_eligible_quantity`, `waiting_transfer_quantity`, `synced_at`, `extra_props`, `action`, `ingest_time`,
+    created_date,
+    platinum_refresh
+  FROM ${ref(`platinum_buymed_vn__stg`, `warehouse_prd_inbound_waiting_inbound_item`)}
+)
+
+SELECT p.*
+FROM platinum p
+LEFT JOIN silver s
+  ON p.mg_id = s.mg_id
+WHERE s.mg_id IS NULL
+
+UNION ALL
+
+SELECT s.*
+FROM silver s
+WHERE action <> "d"
