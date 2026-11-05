@@ -40,7 +40,7 @@ SELECT DISTINCT
        ,a.unit
        ,a.unit_id
        ,(b.received_quantity - COALESCE(x.quantity,0)  ) * a.unit_price                                                    AS po_item_amount --tiền hàng actual, đã trừ trả hàng, trước khuyến mãi 
-       ,(b.received_quantity - COALESCE(x.quantity,0)  ) * a.cost_unit_price                                               AS actual_po_item_amount --tiền hàng actual, đã trừ trả hàng, trước khuyến mãi 
+       ,(b.received_quantity - COALESCE(x.quantity,0)  ) * COALESCE(a.cost_unit_price , a.unit_price  )                                            AS actual_po_item_amount --tiền hàng actual, đã trừ trả hàng, trước khuyến mãi 
        ,b.lot_date
    
        ,(a.unit_price - a.cost_unit_price) * (b.received_quantity - COALESCE(x.quantity,0))                                 AS item_discount_amt -- tổng số tiền khuyến mãi actual của sản phẩm , đã trừ trả hàng
@@ -85,7 +85,8 @@ LEFT JOIN gold_buymed_vn2.dim_supplier s ON a.thuocsi_seller_code = s.supplier_c
 WHERE p.id IS NOT NULL
 GROUP BY ALL
 )
-SELECT a.* EXCEPT(origin_po_id)
+SELECT a.* EXCEPT(origin_po_id, unit_price_af_discount)
+      ,  COALESCE(unit_price_af_discount,unit_price ) AS unit_price_af_discount
        , quantity * COALESCE(convert_rate, 1) AS base_quantity
        , CASE WHEN a.origin_po_id IS NOT NULL AND a.origin_po_id <> '' THEN b.source_type 
               ELSE a.source_type END AS source_purchase
