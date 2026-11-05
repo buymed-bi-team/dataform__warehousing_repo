@@ -2,7 +2,10 @@ config {
     type: 'table',
     schema: "buymed_innovation",
     description: `Voucher Info in the Vietnam marketplace.`,
-    tags: ['AI_THUOCSI_VN', 'custom_1h_past10']
+    tags: ['AI_THUOCSI_VN', 'custom_1h_past10'],
+    bigquery: {
+        clusterBy: ["voucher_code","charge_fee"]
+    }
 }
 
 WITH
