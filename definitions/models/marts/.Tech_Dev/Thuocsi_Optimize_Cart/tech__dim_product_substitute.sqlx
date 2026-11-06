@@ -1,0 +1,144 @@
+config {
+    type: "view",
+    description: 
+        `Product Substitute by Sales Region;
+        PIC: nguyen.tran; 
+        Type: View; 
+        `,
+    schema: "buymed_tech",
+    tags: ["TECH_DEV"]
+}
+
+WITH
+    fc AS (
+        SELECT
+            fc_code,
+            IF(fc_code = 'BD', 'MIENNAM', 'MIENBAC') AS sales_region_code
+        FROM UNNEST(['BD', 'HN']) fc_code
+    )
+    , prd_fc AS (
+        SELECT
+            a.product_id
+            , b.fc_code
+            , b.sales_region_code
+            , IF(is_combo, 'COMBO', 'NORMAL') AS product_type
+        FROM gold_buymed_vn2.dim_product a
+            CROSS JOIN fc b
+    )
+    , prd_top AS (
+        SELECT DISTINCT
+            a.product_id
+            , a.fc_code
+            , a.sales_region_code
+            , IF(a.product_type = 'COMBO', 'COMBO', COALESCE(f.top500, 'OTHER')) AS product_top
+        FROM prd_fc a
+            LEFT JOIN gold_buymed_vn2.dim_sku_sales_region_current e
+                ON a.product_id = e.product_id
+                AND a.sales_region_code = e.sales_region_code
+            LEFT JOIN `gold_buymed_vn2.dim_product_fc_top500` f
+                ON a.product_id = f.product_id AND a.fc_code = f.fc_code
+        WHERE  (e.seller_code IN ('MEDX', 'BML_INT', 'MEDX_INT', 'CIRCA_INT') OR e.seller_class = 'EXTERNAL')
+
+    )
+    , prd_afs AS (
+        SELECT
+            a.product_fc_code AS product_fc
+            , CASE
+                WHEN COUNTIF(a.sku_system_status = 'OUT_OF_STOCK') OVER(PARTITION BY a.product_id, a.fc_code)
+                    = COUNT(1) OVER(PARTITION BY a.product_id, a.fc_code) THEN 'UNAVAILABLE'
+                ELSE 'AVAILABLE'
+            END AS product_afs
+        FROM gold_buymed_vn2.dim_sku_sales_region_current a
+        WHERE 1=1
+            AND (a.seller_code IN ('MEDX', 'BML_INT', 'MEDX_INT') OR a.seller_class = 'EXTERNAL')
+            AND a.sku_system_status IN ('NORMAL', 'LIMIT', 'OUT_OF_STOCK')
+            AND a.fc_code IN ('HN', 'BD')
+        QUALIFY ROW_NUMBER() OVER(PARTITION BY product_fc ) = 1
+    )
+
+    , prd_top_afs AS (
+        SELECT
+            concat(a.product_id, '_', a.sales_region_code) as product_id_sales_region_code
+            , a.product_top
+            , b.product_afs
+        FROM prd_top a
+            LEFT JOIN prd_afs b ON CONCAT(a.product_id, '_', a.fc_code) = b.product_fc
+        WHERE b.product_afs IS NOT NULL
+    )
+    , price AS (
+        SELECT
+            a.product_id
+            , a.sales_region_code
+            , MIN(sku_display_price) AS min_price
+        FROM gold_buymed_vn2.adhoc_pricing_v2 AS a
+        LEFT JOIN gold_buymed_vn2.dim_sku_sales_region_current AS b
+            ON a.sku_key_sales_region_code = b.sku_key_sales_region_code
+        WHERE b.sku_system_active
+            AND b.sku_system_status IN ("NORMAL","LIMIT")
+        GROUP BY ALL
+    ),
+
+    final AS (
+        SELECT
+            sr.sales_region_code
+            , sr.fc_code
+            , a.product_id
+            , a.substitute_id
+            , p.product_name AS substitute_product_name
+            , a.is_manual_add
+            , IFNULL(SAFE_CAST(JSON_VALUE(a.extra_props, "$.is_display_instock_main_sku") AS BOOL), FALSE) AS is_display_instock_main_sku
+            , IFNULL(SAFE_CAST(JSON_VALUE(a.extra_props, "$.is_display_oos_main_sku") AS BOOL), FALSE) AS is_display_oos_main_sku
+            , SAFE_CAST(JSON_VALUE(a.extra_props, "$.priority") AS FLOAT64) AS priority
+            , c.min_price
+            , sc.min_price AS substitute_min_price
+        --     , p.product_status AS substitute_product_status
+            , d.status AS substitute_product_sales_region_status
+            , d.product_sales_region_code AS substitute_product_sales_region_code
+            , e.product_top
+            , e.product_afs
+            , f.product_top AS substitute_top
+            , f.product_afs AS substitute_afs
+            , MIN(sc.min_price) OVER(PARTITION BY a.product_id, sr.sales_region_code) AS min_price_substitute
+            , MAX(IF(f.product_afs = 'AVAILABLE', priority, NULL)) OVER(PARTITION BY a.product_id, sr.sales_region_code) AS max_priority
+            , MIN(sc.min_price) OVER(PARTITION BY a.product_id, sr.sales_region_code, SAFE_CAST(priority AS STRING)) AS min_price_substitute_by_priority
+            , CASE
+                WHEN f.product_afs <> 'AVAILABLE' THEN FALSE
+                WHEN max_priority IS NOT NULL
+                    AND priority = max_priority
+                    AND min_price_substitute_by_priority IS NOT NULL
+                    AND sc.min_price IS NOT NULL
+                    AND sc.min_price = min_price_substitute_by_priority
+                    THEN TRUE
+                WHEN max_priority IS NOT NULL
+                    AND priority = max_priority
+                    AND min_price_substitute_by_priority IS NULL
+                    THEN TRUE
+                WHEN max_priority IS NULL
+                     AND min_price_substitute IS NOT NULL
+                     AND sc.min_price IS NOT NULL
+                     AND sc.min_price = min_price_substitute
+                    THEN TRUE
+            ELSE FALSE
+            END AS is_recommended
+
+        FROM platinum_buymed_vn.marketplace_prd_product_v2_substitute_product AS a
+            , fc AS sr
+            LEFT JOIN gold_buymed_vn2.dim_product AS p    ON p.product_id = a.substitute_id
+            LEFT JOIN price AS c  ON a.product_id = c.product_id AND c.sales_region_code = sr.sales_region_code
+            LEFT JOIN price AS sc  ON a.substitute_id = sc.product_id AND sc.sales_region_code = sr.sales_region_code
+            LEFT JOIN gold_buymed_vn2.dim_product_sales_region AS d ON a.substitute_id = d.product_id AND d.sales_region_code = sr.sales_region_code
+            LEFT JOIN prd_top_afs AS e ON e.product_id_sales_region_code = CONCAT(a.product_id, '_', sr.sales_region_code)
+            LEFT JOIN prd_top_afs AS f ON f.product_id_sales_region_code = d.product_sales_region_code
+        WHERE 1=1
+            AND f.product_afs IS NOT NULL
+        --     AND a.product_id = 1108
+        --     AND sr.sales_region_code = 'MIENNAM';
+    )
+
+SELECT
+    product_id
+    , fc_code
+    , CONCAT(product_id, "_", fc_code) AS product_fc
+    , substitute_id
+    , is_recommended
+FROM final
