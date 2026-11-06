@@ -34,16 +34,15 @@ WITH _order AS(
    QUALIFY ROW_NUMBER() OVER (PARTITION BY reference_order_in_platform ORDER BY code DESC) = 1 
 ), base_data AS (
     SELECT DISTINCT TIMESTAMP_ADD(CURRENT_TIMESTAMP(), INTERVAL 7 HOUR) AS transformed_at
-                , p.name
+                , p.name AS pos_name
                 , o.pos_id
                 , DATE(DATETIME_ADD(o.created_at, INTERVAL 7 HOUR)) AS created_date
                 , DATETIME_ADD(o.created_at, INTERVAL 7 HOUR) AS created_at
                 , o.order_id
                 , o.status
-                , unit_id
                 , o.unit
-                , coalesce(td.product_id, o.product_id ) AS product_id
-                , coalesce( td.product_name, o.product_name) AS product_name 
+                , COALESCE(td.product_id, o.product_id ) AS product_id
+                , COALESCE( td.product_name, o.product_name) AS product_name 
                 , cv.convert_rate 
                 , unit_price
                 , platform_price
