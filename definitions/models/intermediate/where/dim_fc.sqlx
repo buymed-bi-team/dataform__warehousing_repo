@@ -28,8 +28,9 @@ select
         when wh.code = 'DN' THEN 'PUR_DN'
     end as purchaser_code
     , extra_props as fc_extra_props
+    , warehouse_id
 FROM (
-    SELECT code, name, status, areas, extra_props
+    SELECT code, name, status, areas, extra_props, warehouse_id
     FROM ${ref(`platinum_buymed_vn`, `warehouse_prd_core_warehouse` )}
 ) as wh
 WHERE json_value(wh.extra_props, "$.group_code") = "BUYMED" and wh.status = "ACTIVE"
