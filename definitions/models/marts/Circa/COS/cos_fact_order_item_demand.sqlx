@@ -60,11 +60,11 @@ WITH _order AS(
                 , JSON_VALUE(JSON_QUERY_ARRAY(purchase_history)[OFFSET(0)], '$.quantity') AS ordered_quantity
                 , JSON_VALUE(JSON_QUERY_ARRAY(purchase_history)[OFFSET(0)], '$.source_type') AS source_type
                 , DATETIME_ADD(s.pre_order_scheduled_time, INTERVAL 7 HOUR) AS pre_order_scheduled_time
-                , CONCAT(o.product_id, "_", o.client_id) AS product_client_id
+                -- , CONCAT(o.product_id, "_", o.client_id) AS product_client_id
     FROM ${source.circa_os}.order_order_item_demand o
     LEFT JOIN ${source.ref}.circa_pos_profile p  ON o.pos_id = p.id
     LEFT JOIN _order s ON o.order_id = s.id
-    LEFT JOIN  ${source.ref}.cos_dim_product td ON o.product_id = td.product_id AND o.client_id = p.client_id
+    LEFT JOIN  ${source.ref}.circa_dim_master_product td ON o.product_id = td.product_id 
     LEFT JOIN gold_buymed_vn2.circa_dim_retail_unit cv ON o.unit = cv.convert_unit AND o.product_id = cv.product_id
     WHERE o.status IS NOT NULL
       AND o.status <> 'DRAFT'

@@ -28,6 +28,7 @@ SELECT
   COALESCE(ld.on_hand_qty*ld.cost_price_without_tax,0)    AS total_amount_nonvat
 FROM (select * from ${source.circa_os}.inventory_location_detail_historical_cut_off
 where cutoff_date_index in (
+   "2024-12-31","2025-12-31",
    date_trunc(date_sub(current_date(),interval 2 month),month) -1,
    date_trunc(date_sub(current_date(),interval 1 month),month) -1,
    date_trunc(current_date(),month) -1,
