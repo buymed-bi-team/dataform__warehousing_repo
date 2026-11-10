@@ -37,7 +37,7 @@ FROM (
         , key
     FROM ${source.platinum}.core_prd_activity_activity
     WHERE 1=1
-        AND created_date >= ${when(incremental(), `CURRENT_DATE("+7") - 1`, `"2025-09-01"`)}
+        AND created_date >= ${when(incremental(), `CURRENT_DATE("+7") - 1`, `"2025-01-01"`)}
         AND template_code = "seller-info-update"
         AND target = "seller"
 )

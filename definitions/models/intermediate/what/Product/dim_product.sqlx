@@ -285,6 +285,7 @@ WITH
   _cat2 AS (
         SELECT
             product_id
+            , category_code
             , category_name
         FROM ${ref( "dim_product_category")} 
         WHERE level = 1
@@ -293,6 +294,7 @@ WITH
   _cat3 AS (
       SELECT
           product_id
+          , efficacy_code
           , efficacy_name
       FROM ${ref( "dim_product_efficacy")} 
       WHERE efficacy_level = 1
@@ -419,6 +421,7 @@ SELECT
   , CONCAT(SPLIT(a4.atc_4, " ")[SAFE_OFFSET(0)], " ", INITCAP(SPLIT(a4.atc_4, " ")[SAFE_OFFSET(1)]), " ", IF(ARRAY_LENGTH(SPLIT(a4.atc_4, " "))>2, LOWER(SUBSTR(a4.atc_4, REGEXP_INSTR(a4.atc_4, ' ', 1, 2)+1, LENGTH(a4.atc_4) - REGEXP_INSTR(a4.atc_4, ' ', 1, 2))), "")) AS atc_4
   ,JSON_EXTRACT_SCALAR(product.retail_info, '$.retail_name') as retail_name,
   tb1.name as retail_category_name,
+  tb1.code AS retail_category_code,
 
 
   tb2.level_1_unit,
@@ -487,7 +490,9 @@ SELECT
       WHEN product.seller_category_code IS NOT NULL THEN "Non-Drug"
   END AS product_category_commercial,
   c2.category_name AS product_category_2,
+  c2.category_code AS product_category_2_code,
   c3.efficacy_name AS product_category_3,
+  c3.efficacy_code AS product_category_3_code,
 
   REGEXP_REPLACE(JSON_VALUE(product.image_urls, "$[0]"), r'storage.googleapis.com', 'cdn-gcs.thuocsi.vn') AS product_image_url,
   ARRAY_LENGTH(JSON_VALUE_ARRAY(product.image_urls )) AS no_images,
