@@ -1,0 +1,12 @@
+config {
+    type: 'view',
+    schema: "buymed_innovation",
+    description: `Customer Catalog in the Vietnam marketplace.`,
+    tags: ['AI_THUOCSI_VN']
+}
+
+SELECT  
+  customer_id
+  , product_id
+  , customer_catalog_created_time + INTERVAL 7 HOUR AS catalog_upload_time
+FROM ${source.platinum}.marketplace_prd_order_v2_customer_catalog_manual
