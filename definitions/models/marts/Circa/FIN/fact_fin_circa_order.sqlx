@@ -6,6 +6,28 @@ config {
     },
     tags: ["gold_custom_20m", "custom_1h_past10_out_of_office","23h30","5h30"]
 }
+WITH raw_payment as (
+    select code, 
+    JSON_VALUE(pm) as payment_method
+    FROM buymed_circa_v2.order_order
+    LEFT JOIN UNNEST(JSON_EXTRACT_ARRAY(payment_methods)) pm
+),
+payment_data as (
+    select coalesce(p1.code, p2.code) as code,
+        coalesce(p1.payment_method, p1.payment_method) as payment_method,
+        if(p1.payment_method IS NULL, NULL, p2.payment_method) as secondary_pay_method
+    from 
+        (select code,
+            payment_method
+        from raw_payment
+        where payment_method = 'BUSINESS_WALLET') p1
+    full join 
+        (select code,
+            payment_method
+        from raw_payment
+        where payment_method <> 'BUSINESS_WALLET') p2
+    on p1.code = p2.code
+)
 SELECT 
     o.code AS order_code,
     o.id AS order_id,
@@ -30,7 +52,7 @@ SELECT
     DATE(o.picking_at, 'Asia/Ho_Chi_Minh') AS picking_date,
     DATETIME(o.picking_at, 'Asia/Ho_Chi_Minh') AS picking_at,
     o.delivery_type,
-    COALESCE(oo.payment_method,  if(o.business_amount >0, 'BUSINESS_WALLET', o.payment_method)) payment_method,
+    COALESCE(oo.payment_method,  p.payment_method) payment_method,
     o.note,
     coalesce(concat('0', right(oo.customer_phone, 9)), 
         if(e.phone_number LIKE '%000000000%', o.code, concat('0', right(e.phone_number, 9))), 
@@ -54,7 +76,7 @@ SELECT
     loyalty_point_rewarded AS total_loyalty_point_rewarded,
     loyalty_point_usage AS total_loyalty_point_usage,
     COALESCE(oo.delivery_method_fee,delivery_amount) AS delivery_fee,
-    coalesce(oo.secondary_pay_method, if(o.business_amount >0, o.payment_method, NULL)) secondary_pay_method,
+    coalesce(oo.secondary_pay_method, p.secondary_pay_method) secondary_pay_method,
     oo.secondary_pay_amount,
     coalesce(oo.affiliate_tag, 'NON AFFILIATE') AS affiliate_tag,
     oo.affiliate_partner_code,
@@ -72,15 +94,15 @@ LEFT JOIN (
     order_code,
     STRING_AGG(voucher_code,",") AS voucher_code,
     SUM(discount_amount) AS discount_amount
-  FROM
-    lakehouse-prod-394907.buymed_circa_v2.order_order_voucher
-  WHERE
-    is_valid = TRUE
+  FROM lakehouse-prod-394907.buymed_circa_v2.order_order_voucher
+  WHERE is_valid = TRUE
     AND discount_amount >0
 GROUP BY ALL) v
 ON o.code = v.order_code
 left join ${ref("fact_fin_circa_order_online")} oo
 on o.reference_order_in_platform = oo.order_code
+left join payment_data p
+on o.code = p.code
 WHERE 1 = 1
   AND o.type IN ('ONLINE', 'OFFLINE')
   AND o.status not in ('CANCELED','PENDING')
