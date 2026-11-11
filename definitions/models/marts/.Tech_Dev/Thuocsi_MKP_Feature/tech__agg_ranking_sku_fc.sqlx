@@ -19,11 +19,11 @@ WITH
             , FORMAT_DATE('%Y-%m', o.created_at) AS month
             , SUM(oi.sales_price * oi.demand_quantity) AS gmv
             , COUNT(DISTINCT oi.customer_id) AS customer_count
-            , sku.item_code
+            , s.sub_sku_code AS item_code
         FROM ${ref("gold_buymed_vn2", "fact_order_item")} AS oi
             LEFT JOIN ${ref("gold_buymed_vn2", "fact_order")} AS o ON oi.order_id = o.order_id
             LEFT JOIN ${ref("gold_buymed_vn2", "dim_sku_sales_region_current")} AS s ON oi.sku_key_sales_region_code = s.sku_key_sales_region_code
-            LEFT JOIN ${source.platinum}.marketplace_prd_product_v2_sku AS sku ON s.mg_id = sku.mg_id
+            -- LEFT JOIN ${source.platinum}.marketplace_prd_product_v2_sku AS sku ON s.mg_id = sku.mg_id
         WHERE 1=1
             AND DATE(oi.created_at) BETWEEN DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 6 MONTH) AND DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 1 DAY)
             AND DATE(o.created_at) BETWEEN DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 6 MONTH) AND DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 1 DAY)
