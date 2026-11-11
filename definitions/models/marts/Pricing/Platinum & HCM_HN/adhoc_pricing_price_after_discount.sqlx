@@ -140,7 +140,7 @@ SELECT
         ROUND(LEAST(a.sku_final_price * SAFE_CAST(d.percentage_discount AS FLOAT64) / 100, d.avg_discount), -2)
     ) AS  product_voucher_discount_layer_2
     , ROUND(
-        a.sku_final_price - ROUND(a.sku_final_price * 0.005, -2)   - ROUND(a.sku_final_price * 0.0035, -2)  
+        a.sku_final_price - ROUND(a.sku_final_price * 0.005, -2)   - ROUND(a.sku_final_price * 0.005, -2)  
             - IFNULL(
                 IF(
                     c.discount_type = "ABSOLUTE",
@@ -158,7 +158,7 @@ SELECT
         , -2
     ) AS price_after_discount
     , ROUND(
-        a.sku_final_price - ROUND(a.sku_final_price * 0.005, -2)   - ROUND(a.sku_final_price * 0.0035, -2)   
+        a.sku_final_price - ROUND(a.sku_final_price * 0.005, -2)   - ROUND(a.sku_final_price * 0.005, -2)   
         - IF(
             c.charge_fee = "COMMERCIAL_BRANDED_SPONSORSHIP"
             , 0 
