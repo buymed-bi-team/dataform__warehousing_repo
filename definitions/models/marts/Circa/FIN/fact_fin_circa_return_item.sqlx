@@ -126,7 +126,7 @@ clean_data as (
     ),
     CASE WHEN order_apply_combo_id IS NOT NULL THEN true else false end as is_combo,
   CASE
-    WHEN item_discount_code IS NOT NULL AND order_apply_combo_id IS NULL AND gift_code IS NULL THEN item_discount_amount END AS item_discount_amount,
+    WHEN item_discount_code IS NOT NULL AND order_apply_combo_id IS NULL AND gift_code IS NULL THEN (unit_price_before_discount-unit_price_after_discount) ELSE 0 END AS item_discount_amount,
   CASE
     WHEN order_apply_combo_id IS NOT NULL AND gift_code IS NULL THEN unit_price_before_discount - unit_price_after_discount ELSE 0 END AS combo_discount_amount,
 FROM
