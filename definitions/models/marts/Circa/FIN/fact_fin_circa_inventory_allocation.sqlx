@@ -33,6 +33,7 @@ WITH
     ia.type,
     ia.ref_number,
     ia.product_id,
+    ia.sku_code,
     ia.item_ref_id,
     ia.lot_id,
     ia.location_id,
@@ -46,6 +47,8 @@ WITH
     l.name AS location_name,
     ild.doc_code,
     po.sale_order_number AS so_thuoc_si,
+    po.distributor_id,
+    po.owner_id,
     CASE
       WHEN ia.type = 'COMPLETED_PUT_RETURN_ORDER' AND l.location_type = 'SALES' THEN (1)
       WHEN ia.type = 'COMPLETED_RETURN_ORDER'
