@@ -14,7 +14,7 @@ WITH raw_payment as (
 ),
 payment_data as (
     select coalesce(p1.code, p2.code) as code,
-        coalesce(p1.payment_method, p1.payment_method) as payment_method,
+        coalesce(p1.payment_method, p2.payment_method) as payment_method,
         if(p1.payment_method IS NULL, NULL, p2.payment_method) as secondary_pay_method
     from 
         (select code,
