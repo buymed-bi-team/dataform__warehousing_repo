@@ -34,6 +34,7 @@ WITH count_ord AS ( -- đếm số lượng đơn
     LEFT JOIN gold_buymed_vn2.cos_purchase_order po ON rc.purchase_order_id = po.po_id 
     LEFT JOIN gold_buymed_vn2.circa_pos_profile p  ON put.pos_id = p.id
     WHERE owner_code NOT IN ('CIRCA_MKP', 'MARKETING')
+          AND putd.quantity > 0
     GROUP BY ALL
                                                                 
 )
