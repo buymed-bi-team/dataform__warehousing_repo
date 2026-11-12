@@ -56,7 +56,8 @@ SELECT  TIMESTAMP_ADD(CURRENT_TIMESTAMP(), INTERVAL 7 HOUR) AS transformed_at
         ,CONCAT(i.product_id, "_", i.client_id) AS product_client_id
  FROM ${source.circa_os}.demand_planning_demand_planning_session o 
  LEFT JOIN ${source.circa_os}.demand_planning_demand_planning_result i ON o.id = i.session_id -- Danh sách nhu cầu
- WHERE DATE(TIMESTAMP_ADD(o.created_at, INTERVAL 7 HOUR))  >= DATE_SUB(CURRENT_DATE(), INTERVAL 7 DAY)
+ WHERE o.created_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 7 DAY)
+       AND i.created_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 7 DAY)
 
 --  WHERE o.code = 'DEMAND_SESSION_83'
 --  and product_id = 216272
