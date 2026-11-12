@@ -112,6 +112,7 @@ WITH
    ${ref("gold_buymed_vn2", "fact_fin_circa_order")} o
   WHERE CREATED_DATE >= DATE_TRUNC(CURRENT_DATE('Asia/Ho_Chi_Minh'), year)
   and o.status  ='COMPLETED' 
+  and o.payment_method not in ('MARKETPLACE_RECONCILIATION','TIKTOK_SHOP_REC') 
   GROUP BY
     ALL )
     ,

@@ -69,6 +69,8 @@ WITH
  FROM  ${ref("gold_buymed_vn2", "fact_fin_circa_order")} o 
  LEFT JOIN ${ref("gold_buymed_vn2", "cos_fact_order")} i ON o.order_id = i.order_id
   WHERE o.status NOT IN ('RETURNED', 'FAILED_SHIPMENT', 'OUT_OF_STOCK','CANCELED' )
+  --ha.lekim excl E-com orders, requested by Fin group
+        and o.payment_method not in ('MARKETPLACE_RECONCILIATION','TIKTOK_SHOP_REC') 
   GROUP BY ALL ) 
  
   SELECT
@@ -115,7 +117,8 @@ WITH
   LEFT JOIN fact_order_item AS i ON i.order_code = o.order_code 
   LEFT JOIN  ${ref("gold_buymed_vn2", "circa_pos_profile")} AS p ON o.pos_id = p.id
   LEFT JOIN ${ref("gold_buymed_vn2", "circa_dim_entity_client")} e ON o.client_id = e.client_id
-   WHERE o.client_id NOT IN (5,6,7)
-     AND  o.pos_id NOT IN ( '0afdb831-b60d-4254-8822-df13e39c90e7')
+   WHERE o.client_id NOT IN (5,6,7) 
+        AND  o.pos_id NOT IN ( '0afdb831-b60d-4254-8822-df13e39c90e7')
+        
   GROUP BY ALL
   
