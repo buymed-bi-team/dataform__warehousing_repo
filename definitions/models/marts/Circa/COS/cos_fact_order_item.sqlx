@@ -21,12 +21,10 @@ js {
         ` DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY)`
     const end_date = ` CURRENT_DATE() `
 }
+
 pre_operations {
-  DELETE
-  FROM
-    ${self()}
-  WHERE
-    created_date >= ${start_date}
+  ${when(incremental(),
+    `DELETE FROM ${self()} WHERE created_date >= ${start_date}`)}
 }
 
 WITH base_data AS (
@@ -134,7 +132,7 @@ WITH base_data AS (
     LEFT JOIN ${source.circa_os}.order_order_item oi ON o.id = oi.order_id
     LEFT JOIN ${ref('circa_dim_retail_unit')} cv ON oi.product_id = cv.product_id AND oi.unit = cv.convert_unit
     LEFT JOIN (SELECT * FROM ${source.circa_os}.inventory_allocation 
-        WHERE DATE(updated_at) >= ${when(incremental(), start_date, `'2024-09-01'`)}
+        WHERE created_date >= ${when(incremental(), start_date, `'2024-09-01'`)}
          AND type = 'SALE_ORDERED') al ON oi.id = al.item_ref_id
                                         AND o.client_id = al.client_id
                                         AND o.code = ref_number
@@ -151,9 +149,9 @@ WITH base_data AS (
     LEFT JOIN ${ref('circa_online_order_item')} ol ON o.reference_order_in_platform = ol.order_code
         AND oi.product_id = ol.product_id
         AND oi.unit = ol.unit
-
     WHERE o.status NOT IN ('PENDING', 'CANCELED')
          AND o.created_date >= ${when(incremental(), start_date, `'2024-09-01'`)}
+         AND oi.created_date >= ${when(incremental(), start_date, `'2024-09-01'`)}
 )
 , cte_os AS (
     SELECT
