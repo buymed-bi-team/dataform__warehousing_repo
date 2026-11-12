@@ -50,7 +50,7 @@ return_table as (
   left JOIN  ${ref("gold_buymed_vn2" , "circa_pos_profile")} c on a.pos_id = c.id 
   WHERE 1=1
     and a.client_id =1
-    and c.code not in ('POS0076','POS0084')
+    and c.code not in ('POS0076','POS0084','POS0010')
   group by all
 )
 , final as (select s.completed_date as date,
