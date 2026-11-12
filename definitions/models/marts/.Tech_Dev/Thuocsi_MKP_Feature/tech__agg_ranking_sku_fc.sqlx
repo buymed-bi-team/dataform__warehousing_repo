@@ -69,7 +69,7 @@ SELECT
     , gmv_rank
     , customer_rank
     , point
-    , RANK() OVER(PARTITION BY fc_code ORDER BY point ) AS rank
+    , ROW_NUMBER() OVER(PARTITION BY fc_code ORDER BY point, gmv_rank ) AS rank
     , b.product_category_code AS cat_1_code
     , b.product_category AS cat_1_name
     , b.product_category_2_code AS cat_2_code
