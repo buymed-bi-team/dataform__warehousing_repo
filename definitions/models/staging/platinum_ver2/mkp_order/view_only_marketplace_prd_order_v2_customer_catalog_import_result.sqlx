@@ -1,0 +1,30 @@
+
+config {
+  type: "view",
+  schema: "platinum_buymed_vn",
+  name: "marketplace_prd_order_v2_customer_catalog_import_result",
+  description : `
+  PIC: long.nguyen
+  Partition by: created date
+  `,
+  tags:["platinum","marketplace_prd_order_v2"]
+}
+
+
+SELECT
+    *,
+    CASE
+        WHEN created_time IS NOT NULL THEN DATE(DATETIME(created_time, 'Asia/Ho_Chi_Minh'))
+        ELSE DATE( '2099-01-01' )
+    END
+    created_date
+FROM ${source.silver}.marketplace_prd_order_v2_customer_catalog_import_result
+QUALIFY ROW_NUMBER() OVER (_window) = 1 AND action <> 'd'
+WINDOW _window AS (
+    PARTITION BY mg_id
+    ORDER BY synced_at DESC,
+    IF
+        (action='d',3,
+        IF
+        (action='u',2,1)) DESC
+    ,last_updated_time DESC)
