@@ -37,7 +37,6 @@ SELECT
     o.client_id,
     o.status,
     o.channel,
-    if(client_id = 1 and affiliate_tag =  'AFFILIATE_FS', 'OFFLINE', o.type) as new_type,
     case 
         when o.channel = 'O2O' THEN oo.created_at 
         ELSE DATETIME(COALESCE(o.created_at, o.completed_at),  'Asia/Ho_Chi_Minh')
@@ -79,6 +78,7 @@ SELECT
     coalesce(oo.secondary_pay_method, p.secondary_pay_method) secondary_pay_method,
     oo.secondary_pay_amount,
     coalesce(oo.affiliate_tag, 'NON AFFILIATE') AS affiliate_tag,
+    oo.ecom_tag,
     oo.affiliate_partner_code,
     oo.affiliate_pos_id,
     oo.province_name,
