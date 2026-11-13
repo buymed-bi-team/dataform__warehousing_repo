@@ -98,6 +98,7 @@ WITH
     o.status,
     o.type AS channel,
     o.affiliate_tag,
+    o.ecom_tag,
     SUM( total_order_discount_amount) AS voucher_discount,
     SUM( total_loyalty_discount_amount ) AS total_loyalty_discount_amount,
     SUM( 
@@ -112,7 +113,6 @@ WITH
    ${ref("gold_buymed_vn2", "fact_fin_circa_order")} o
   WHERE CREATED_DATE >= DATE_TRUNC(CURRENT_DATE('Asia/Ho_Chi_Minh'), year)
   and o.status  ='COMPLETED' 
-  and o.payment_method not in ('MARKETPLACE_RECONCILIATION','TIKTOK_SHOP_REC') 
   GROUP BY
     ALL )
     ,
@@ -130,6 +130,7 @@ WITH
     o.status,
     o.channel,
     o.affiliate_tag,
+    o.ecom_tag,
     i.* except(order_code, 
     order_discount_order,
     order_discount_product,
@@ -224,6 +225,7 @@ WITH
     o.status,
     o.channel,
     o.affiliate_tag,
+    o.ecom_tag,
     i.* except(order_code, 
     order_discount_order,
     order_discount_product,
@@ -270,6 +272,6 @@ WITH
       union ALL
       select * from cogs_fs
     )
-    select * from final_cogs 
+    select * from final_cogs
     -- MKT order excl. ref from Fin Circa Group
     where order_code not in ('DHC01195456','DHC01184651','DHC01243673')
