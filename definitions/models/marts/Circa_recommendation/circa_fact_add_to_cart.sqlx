@@ -39,29 +39,44 @@ WITH unit AS (
       AND JSON_VALUE(unit, '$.status') = 'ACTIVE'
 
 )
+, phone_src AS (
+    SELECT t.*
+    FROM platinum_buymed_vn.circa_online_prd_consumer_tracking_events t
+    WHERE t.created_date >= DATE_SUB(CURRENT_DATE('Asia/Ho_Chi_Minh'), INTERVAL 11 DAY)
+)
+, phone_gap AS (
+    SELECT *,
+        IF(TIMESTAMP_DIFF(created_time,
+              LAG(created_time) OVER (PARTITION BY session_id ORDER BY created_time),
+              SECOND) > 1800, 1, 0) AS is_new_visit
+    FROM phone_src
+)
+, phone_visit AS (
+    SELECT *,
+        SUM(is_new_visit) OVER (PARTITION BY session_id ORDER BY created_time
+                                ROWS UNBOUNDED PRECEDING) AS visit_no
+    FROM phone_gap
+)
+, phone_number AS (
+    SELECT
+        t.* EXCEPT(customer_phone, extra_props, is_new_visit, visit_no),
+        JSON_VALUE(t.extra_props, '$.unit') AS unit,
+        COALESCE(
+            t.customer_phone,                                   --  SĐT của chính dòng
+            LAST_VALUE(t.customer_phone IGNORE NULLS) OVER (    --  SĐT gần nhất trước đó, cùng lượt ghé
+                PARTITION BY t.session_id, t.visit_no ORDER BY t.created_time
+                ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),
+            FIRST_VALUE(t.customer_phone IGNORE NULLS) OVER (   --  SĐT gần nhất sau đó, cùng lượt ghé
+                PARTITION BY t.session_id, t.visit_no ORDER BY t.created_time
+                ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING)
+        ) AS customer_phone
+    FROM phone_visit t
+)
 , base_data AS (
 
-    SELECT
-        t.* EXCEPT(
-            customer_phone,
-            extra_props
-        ),
+    SELECT * 
 
-        JSON_VALUE(
-            t.extra_props,
-            '$.unit'
-        ) AS unit,
-
-        FIRST_VALUE(
-            t.customer_phone IGNORE NULLS
-        ) OVER (
-            PARTITION BY t.session_id
-            ORDER BY t.created_time
-            ROWS BETWEEN UNBOUNDED PRECEDING
-                     AND UNBOUNDED FOLLOWING
-        ) AS customer_phone  -- huyen.ngo
-
-    FROM platinum_buymed_vn.circa_online_prd_consumer_tracking_events t
+    FROM phone_number t
     WHERE
         t.created_date >= DATE_SUB(
             CURRENT_DATE('Asia/Ho_Chi_Minh'),
