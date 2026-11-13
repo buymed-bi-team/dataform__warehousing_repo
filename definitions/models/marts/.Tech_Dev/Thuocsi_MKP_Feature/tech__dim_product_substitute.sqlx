@@ -38,6 +38,7 @@ WITH
             LEFT JOIN `gold_buymed_vn2.dim_product_fc_top500` f
                 ON a.product_id = f.product_id AND a.fc_code = f.fc_code
         WHERE  (e.seller_code IN ('MEDX', 'BML_INT', 'MEDX_INT') OR e.seller_class = 'EXTERNAL')
+            AND e.sku_system_active
 
     )
     , prd_afs AS (
@@ -53,6 +54,7 @@ WITH
             AND (a.seller_code IN ('MEDX', 'BML_INT', 'MEDX_INT') OR a.seller_class = 'EXTERNAL')
             AND a.sku_system_status IN ('NORMAL', 'LIMIT', 'OUT_OF_STOCK')
             AND a.fc_code IN ('HN', 'BD')
+            AND a.sku_system_active
         QUALIFY ROW_NUMBER() OVER(PARTITION BY product_fc ) = 1
     )
 
@@ -75,6 +77,7 @@ WITH
             ON a.sku_key_sales_region_code = b.sku_key_sales_region_code
         WHERE b.sku_system_active
             AND b.sku_system_status IN ("NORMAL","LIMIT")
+            AND (b.seller_code IN ('MEDX', 'BML_INT', 'MEDX_INT') OR b.seller_class = 'EXTERNAL')
         GROUP BY ALL
     ),
 
