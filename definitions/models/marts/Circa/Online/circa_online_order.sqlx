@@ -45,7 +45,9 @@ SELECT TIMESTAMP_ADD(CURRENT_TIMESTAMP(), INTERVAL 7 HOUR)                      
       ,JSON_VALUE(o.extra_props, '$.is_split_payment')                               AS is_split_payment
       ,CAST(JSON_VALUE(o.extra_props, '$.wallet_paid_amount') AS INT64)              AS wallet_paid_amount
       ,CAST(JSON_VALUE(o.extra_props, '$.secondary_pay_amount') AS INT64)            AS secondary_pay_amount
-      ,JSON_VALUE(o.extra_props, '$.secondary_pay_method')                           AS secondary_pay_method
+      ,JSON_VALUE(o.extra_props, '$.secondary_pay_method')                           AS external_order_code
+      ,JSON_VALUE(o.extra_props, '$.external_order_code')   
+      
       ,price                                                                         -- Thành tiền (sau giảm giá deal)
       ,total_price                                                                   -- Tổng thanh toán
       ,total_discount                                                                 -- tổng giảm giá
