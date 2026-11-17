@@ -7,6 +7,7 @@ config {
     protected: true
 }
 
+
 pre_operations {
   ${when(incremental(), `
     DELETE FROM ${self()}
@@ -67,6 +68,5 @@ FROM add_phone
 WHERE event_type = 'product_view'
     AND product_id IS NOT NULL
     AND customer_phone IS NOT NULL
-    -- Chỉ ghi 3 ngày gần nhất (khớp với phần DELETE ở trên)
     ${when(incremental(),
       `AND created_date >= DATE_SUB(CURRENT_DATE('Asia/Ho_Chi_Minh'), INTERVAL 10 DAY)`)}
