@@ -1,25 +1,25 @@
 config {
-    type: 'operations',
+    type: "incremental",
     schema: "buymed_circa_recommendation",
-    description: `All product_view of web Circa.`,
-    tags: [ "custom_1h_past10"]
+    name: "circa_fact_product_view",
+    description: "All product_view of web Circa.",
+    tags: ["custom_1h_past10"],
+    protected: true
 }
 
-TRUNCATE TABLE
-`buymed_circa_recommendation.circa_fact_product_view`;
+pre_operations {
+  ${when(incremental(), `
+    DELETE FROM ${self()}
+    WHERE DATE(TIMESTAMP(eventTime), 'Asia/Ho_Chi_Minh')
+          >= DATE_SUB(CURRENT_DATE('Asia/Ho_Chi_Minh'), INTERVAL 10 DAY);
+  `)}
+}
 
-INSERT INTO
-`buymed_circa_recommendation.circa_fact_product_view`
-(
-     eventType
-    ,visitorId
-    ,eventTime
-    ,productDetails
-)
 WITH src AS (
-
-    SELECT session_id, customer_phone, created_time, event_type, product_id
+    SELECT session_id, customer_phone, created_time, created_date, event_type, product_id
     FROM platinum_buymed_vn.circa_online_prd_consumer_tracking_events
+    ${when(incremental(),
+      `WHERE created_date >= DATE_SUB(CURRENT_DATE('Asia/Ho_Chi_Minh'), INTERVAL 10 DAY)`)}
 )
 , phone_gap AS (
     SELECT *,
@@ -36,10 +36,11 @@ WITH src AS (
 )
 , add_phone AS (
     SELECT
-        event_type,
-        product_id,
-        created_time,
-        COALESCE(
+        event_type
+        , product_id
+        , created_time
+        , created_date
+        , COALESCE(
             customer_phone,                                   -- (1) SĐT của chính dòng
             LAST_VALUE(customer_phone IGNORE NULLS) OVER (    -- (2) SĐT gần nhất trước đó, cùng lượt ghé
                 PARTITION BY session_id, visit_no ORDER BY created_time
@@ -65,4 +66,7 @@ SELECT
 FROM add_phone
 WHERE event_type = 'product_view'
     AND product_id IS NOT NULL
-    AND customer_phone IS NOT NULL  
+    AND customer_phone IS NOT NULL
+    -- Chỉ ghi 3 ngày gần nhất (khớp với phần DELETE ở trên)
+    ${when(incremental(),
+      `AND created_date >= DATE_SUB(CURRENT_DATE('Asia/Ho_Chi_Minh'), INTERVAL 10 DAY)`)}
