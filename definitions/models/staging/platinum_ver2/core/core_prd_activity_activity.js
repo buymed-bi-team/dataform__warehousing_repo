@@ -20,31 +20,6 @@ model.createIncremental(
     ["platinum_00h00", "platinum_12h00","core_prd_activity"],
     {
         has_src_created_date : false,
-        ingestCutOffInterval : "INTERVAL 1 MONTH",
-        ignore_deletion: true,
-        ignore_query: `AND NOT(action ='d' AND DATE(created_time) < DATE(CURRENT_TIMESTAMP) - INTERVAL 12 MONTH)`
+        ingestCutOffInterval : "INTERVAL 1 MONTH"
     }
 );
-// model.assertUnique(
-//     ["platinum_09h00", "core_prd_activity"],
-//     {
-//         intervalCheckpoint : `INTERVAL 1 YEAR`,
-//         maxRetry: 2
-//     }
-// )
-// model.createMismatchAssertionView(
-//     ["core_prd_activity"],
-//     {
-//         intervalCheckpoint: `INTERVAL 2 DAY`,
-//         maxRetry: 2,
-//         dependencies : [{"schema":"platinum_buymed_vn","name":"core_prd_activity_activity"}]
-//     }
-// )
-// model.assertMismatch(
-//     ["platinum_09h00", "core_prd_activity"],
-//     {
-//         intervalCheckpoint: `INTERVAL 2 DAY`,
-//         maxRetry: 2,
-        
-//     }
-// )
