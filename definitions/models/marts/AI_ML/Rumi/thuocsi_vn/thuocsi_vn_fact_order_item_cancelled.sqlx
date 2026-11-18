@@ -28,6 +28,8 @@ WITH
             , FORMAT_DATE("%Y-%m", created_date ) AS year_month
             , DATE_TRUNC(created_date, MONTH) AS som
             , DATETIME(created_time, "+7") AS created_time
+            , DATETIME(confirmation_date, "+7") AS confirmation_time
+            , DATETIME(TIMESTAMP(JSON_VALUE(extra_props, '$.cancel_time')),'+7') AS cancel_time
             , DATETIME(d.delivered_time, "+7") AS delivered_time
             , order_id
             , sale_order_code
@@ -81,6 +83,8 @@ WITH
             , FORMAT_DATE("%Y-%m", created_date ) AS year_month
             , DATE_TRUNC(created_date, MONTH) AS som
             , DATETIME(created_time, "+7") AS created_time
+            , DATETIME(confirmation_date, "+7") AS confirmation_time
+            , DATETIME(last_updated_time, "+7") AS cancel_time
             , DATETIME(a.delivered_time, "+7") AS delivered_time
             , order_id
             , sale_order_code

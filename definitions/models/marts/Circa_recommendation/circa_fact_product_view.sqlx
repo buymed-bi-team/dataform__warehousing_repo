@@ -1,42 +1,56 @@
 config {
-    type: 'operations',
+    type: "incremental",
     schema: "buymed_circa_recommendation",
-    description: `All product_view of web Circa.`,
-    tags: [ "custom_1h_past10"]
+    name: "circa_fact_product_view",
+    description: "All product_view of web Circa.",
+    tags: ["custom_1h_past10"],
+    protected: true
 }
 
-TRUNCATE TABLE 
-`buymed_circa_recommendation.circa_fact_product_view`;
 
+pre_operations {
+  ${when(incremental(), `
+    DELETE FROM ${self()}
+    WHERE DATE(TIMESTAMP(eventTime), 'Asia/Ho_Chi_Minh')
+          >= DATE_SUB(CURRENT_DATE('Asia/Ho_Chi_Minh'), INTERVAL 10 DAY);
+  `)}
+}
 
-INSERT INTO 
-`buymed_circa_recommendation.circa_fact_product_view`
-(
-     eventType
-    ,visitorId
-    ,eventTime
-    ,productDetails
-)
-
-WITH base_data AS (
-    SELECT *
+WITH src AS (
+    SELECT session_id, customer_phone, created_time, created_date, event_type, product_id
     FROM platinum_buymed_vn.circa_online_prd_consumer_tracking_events
-    WHERE session_id IN (
-        SELECT DISTINCT session_id
-        FROM platinum_buymed_vn.circa_online_prd_consumer_tracking_events
-        WHERE customer_phone IS NOT NULL
-        GROUP BY session_id
-        HAVING COUNT(DISTINCT customer_phone) = 1
-    )
-),
-
-add_phone AS (
+    ${when(incremental(),
+      `WHERE created_date >= DATE_SUB(CURRENT_DATE('Asia/Ho_Chi_Minh'), INTERVAL 10 DAY)`)}
+)
+, phone_gap AS (
+    SELECT *,
+        IF(TIMESTAMP_DIFF(created_time,
+              LAG(created_time) OVER (PARTITION BY session_id ORDER BY created_time),
+              SECOND) > 1800, 1, 0) AS is_new_visit
+    FROM src
+)
+, phone_visit AS (
+    SELECT *,
+        SUM(is_new_visit) OVER (PARTITION BY session_id ORDER BY created_time
+                                ROWS UNBOUNDED PRECEDING) AS visit_no
+    FROM phone_gap
+)
+, add_phone AS (
     SELECT
-        t.* EXCEPT(customer_phone),
-        MAX(customer_phone) OVER (
-            PARTITION BY session_id
+        event_type
+        , product_id
+        , created_time
+        , created_date
+        , COALESCE(
+            customer_phone,                                   -- (1) SĐT của chính dòng
+            LAST_VALUE(customer_phone IGNORE NULLS) OVER (    -- (2) SĐT gần nhất trước đó, cùng lượt ghé
+                PARTITION BY session_id, visit_no ORDER BY created_time
+                ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),
+            FIRST_VALUE(customer_phone IGNORE NULLS) OVER (   -- (3) SĐT gần nhất sau đó, cùng lượt ghé
+                PARTITION BY session_id, visit_no ORDER BY created_time
+                ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING)
         ) AS customer_phone
-    FROM base_data t
+    FROM phone_visit
 )
 
 SELECT
@@ -53,4 +67,6 @@ SELECT
 FROM add_phone
 WHERE event_type = 'product_view'
     AND product_id IS NOT NULL
-ORDER BY created_time DESC
+    AND customer_phone IS NOT NULL
+    ${when(incremental(),
+      `AND created_date >= DATE_SUB(CURRENT_DATE('Asia/Ho_Chi_Minh'), INTERVAL 10 DAY)`)}

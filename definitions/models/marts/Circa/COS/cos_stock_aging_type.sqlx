@@ -17,24 +17,26 @@ WITH count_ord AS ( -- đếm số lượng đơn
      FROM  ${source.ref}.cos_fact_order o
      LEFT JOIN  ${source.ref}.cos_fact_order_item oi ON o.order_id = oi.order_id
      WHERE status LIKE "%COMPLETE%"
-          -- AND o.client_id = 1
            AND owner_name NOT IN ('CIRCA MARKETING')
      GROUP BY ALL
 )
 ,first_time_have_inventory AS ( -- ngày đầu tiên có tồn kho
-     SELECT DISTINCT l.pos_id
+     
+     SELECT DISTINCT put.pos_id
                      ,p.name AS pos_name
-                     ,a.product_id
-                     ,MIN(DATE_ADD(a.created_at, INTERVAL 7 HOUR)) AS firstime_have_inventory
-                     ,a.client_id
+                     ,putd.product_id
+                     ,MIN(DATE_ADD(put.created_at, INTERVAL 7 HOUR)) AS firstime_have_inventory
+                     ,put.client_id
                      ,p.code AS pos_code
-     FROM ${source.circa_os}.inventory_allocation a
-     LEFT JOIN ${source.circa_os}.inventory_location_detail ld  ON a.location_detail_id = ld.id AND a.client_id = ld.client_id
-     LEFT JOIN ${source.circa_os}.inventory_location l  ON ld.location_id = l.id AND a.client_id = l.client_id
-     LEFT JOIN ${source.ref}.circa_pos_profile p  ON l.pos_id = p.id AND a.client_id = p.client_id
-     WHERE  p.id IS NOT NULL
-           AND ld.seller_code NOT IN ('CIRCA_MKP', 'MARKETING')
-     GROUP BY ALL
+    FROM buymed_circa_v2.inventory_put_ticket put
+    LEFT JOIN buymed_circa_v2.inventory_put_ticket_item putd ON putd.put_ticket_id = put.id
+    LEFT JOIN buymed_circa_v2.order_goods_receipt rc ON rc.id = put.goods_receipt_id
+    LEFT JOIN gold_buymed_vn2.cos_purchase_order po ON rc.purchase_order_id = po.po_id 
+    LEFT JOIN gold_buymed_vn2.circa_pos_profile p  ON put.pos_id = p.id
+    WHERE owner_code NOT IN ('CIRCA_MKP', 'MARKETING')
+          AND putd.quantity > 0
+    GROUP BY ALL
+                                                                
 )
 ,lastdate_pur AS ( -- lần cuối mua hàng
      SELECT DISTINCT o.pos_id

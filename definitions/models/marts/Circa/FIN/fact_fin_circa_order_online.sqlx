@@ -13,6 +13,13 @@ with affiliate_order as (
     LEFT JOIN UNNEST(JSON_VALUE_ARRAY(a.tags)) tag
     where tag = 'AFFILIATE_FS'
 )
+, ecom_order as (
+    SELECT 
+        order_code, tag
+    FROM platinum_buymed_vn.circa_online_prd_order_order a 
+    LEFT JOIN UNNEST(JSON_VALUE_ARRAY(a.tags)) tag
+    where tag = 'ECOM'
+)
 , pos_order_excl_cancel as (
     select 
         distinct reference_order_in_platform, 
@@ -75,6 +82,7 @@ SELECT DISTINCT
     -- final cod received when delivering
     cast( JSON_EXTRACT_SCALAR(a.extra_props, '$.final_cod') as int64) AS final_cod,
     e.tag as affiliate_tag,
+    ecom_order.tag as ecom_tag,
     JSON_EXTRACT_SCALAR(a.extra_props, '$.affiliate_partner_code') AS affiliate_partner_code,
     g.pos_id as affiliate_pos_id,
     mdm_ward.name as ward_name,
@@ -89,6 +97,7 @@ LEFT JOIN platinum_buymed_vn.circa_online_prd_consumer_affiliate_partner f
 ON JSON_EXTRACT_SCALAR(a.extra_props, '$.affiliate_partner_code') = f.code
 LEFT JOIN platinum_buymed_vn.circa_online_prd_consumer_store_v2 g
 on f.linked_store_id = g.store_id
+LEFT JOIN ecom_order on a.order_code = ecom_order.order_code
 LEFT JOIN buymed_circa_v2.mdm_ward on a.ward_code = mdm_ward.code
 LEFT JOIN buymed_circa_v2.mdm_district on a.district_code = mdm_district.code
 LEFT JOIN buymed_circa_v2.mdm_province on a.province_code = mdm_province.code
