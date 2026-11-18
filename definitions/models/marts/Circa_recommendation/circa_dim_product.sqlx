@@ -100,9 +100,6 @@ e AS (
     LEFT JOIN inventory i ON p.product_id = i.product_id 
     LEFT JOIN inventory_ts f ON p.product_id = f.product_id
     LEFT JOIN price pr ON p.product_id = pr.product_id 
-    WHERE p.name NOT LIKE '%Quà Tặng%'
-          AND p.name NOT LIKE '%(hàng khuyến mãi)%'
-          AND p.name NOT LIKE '%quà tặng)%'
-          AND p.product_id IN ( SELECT DISTINCT product_id
+    WHERE  p.product_id IN ( SELECT DISTINCT product_id
                                 FROM `buymed_circa_v2.product_sku` s
                                 WHERE  s.client_id = 1)
