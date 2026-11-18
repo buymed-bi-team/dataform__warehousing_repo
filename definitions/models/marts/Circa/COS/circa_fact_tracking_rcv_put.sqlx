@@ -70,7 +70,7 @@ WITH  rcv AS (
                 AND rcv.ref_item_id = t.ref_item_id
                 AND rcv.product_id = t.product_id
                 AND rcv.client_id = t.client_id
-    LEFT JOIN ${source.ref}.cos_dim_product td ON t.product_id = td.product_id
+    LEFT JOIN ${source.ref}.circa_dim_master_product td ON t.product_id = td.product_id
     LEFT JOIN (SELECT * FROM gold_buymed_vn2.circa_dim_retail_unit
     QUALIFY ROW_NUMBER() OVER (PARTITION BY product_id ORDER BY convert_rate) = 1
                        ) cv ON cv.product_id = t.product_id AND put_unit = cv.convert_unit
