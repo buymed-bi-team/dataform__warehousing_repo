@@ -207,7 +207,7 @@ GROUP BY ALL
     SELECT
          pt.goods_receipt_id
         ,pti.ref_id AS gr_item_id
-        ,pt.completed_at
+        ,pt.created_at
     FROM ${source.circa_os}.inventory_put_ticket pt
     JOIN ${source.circa_os}.inventory_put_ticket_item pti
          ON pti.put_ticket_id = pt.id
@@ -219,17 +219,12 @@ GROUP BY ALL
          po.code AS po_code
         ,gri.product_id
         ,po.client_id
-        ,MIN(DATETIME(pu.completed_at, 'Asia/Ho_Chi_Minh')) AS first_put_at
+        ,MIN(DATETIME(pu.created_at, 'Asia/Ho_Chi_Minh')) AS first_put_at
         ,MIN(DATETIME(COALESCE(gr.completed_at, gr.created_at), 'Asia/Ho_Chi_Minh')) AS first_gr_at
     FROM ${source.circa_os}.order_purchase_order po
-    JOIN ${source.circa_os}.order_goods_receipt gr
-         ON gr.purchase_order_id = po.id
-        AND gr.client_id = po.client_id
-    JOIN ${source.circa_os}.order_goods_receipt_item gri
-         ON gri.goods_receipt_id = gr.id
-    LEFT JOIN put_item pu
-         ON pu.goods_receipt_id = gr.id
-        AND pu.gr_item_id = gri.id
+    JOIN ${source.circa_os}.order_goods_receipt gr ON gr.purchase_order_id = po.id AND gr.client_id = po.client_id
+    JOIN ${source.circa_os}.order_goods_receipt_item gri ON gri.goods_receipt_id = gr.id
+    LEFT JOIN put_item pu ON pu.goods_receipt_id = gr.id AND pu.gr_item_id = gri.id
     WHERE gr.status <> 'CANCELED'
       AND gri.received_quantity <> 0
     GROUP BY ALL
