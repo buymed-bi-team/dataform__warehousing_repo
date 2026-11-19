@@ -16,95 +16,80 @@ pre_operations {
   ${
     when(incremental(),
       `
-        # Incremental
         DECLARE has_new_data BOOLEAN;
         DECLARE has_delete_data BOOLEAN;
         DECLARE Ingest_checkpoint TIMESTAMP;
-        DECLARE checkpoint_date ARRAY<date>;
-        DECLARE mg_id_list ARRAY<STRING>;
+        DECLARE checkpoint_date ARRAY<DATE>;
         
         SET Ingest_checkpoint = (
-            SELECT max(ingest_time)  - INTERVAL 1 HOUR  
-            FROM ${self()}
+            SELECT MAX(ingest_time) - INTERVAL 1 HOUR FROM ${self()}
             WHERE created_date >= CURRENT_DATE() - INTERVAL 1 MONTH
         );
-        IF Ingest_checkpoint IS NULL THEN 
+        IF Ingest_checkpoint IS NULL THEN
             SET Ingest_checkpoint = (
-                SELECT max(ingest_time)  - INTERVAL 1 HOUR  FROM ${self()}
-            );
+            SELECT MAX(ingest_time) - INTERVAL 1 HOUR FROM ${self()}
+            
+        );
         END IF;
 
-        SET ( has_new_data, checkpoint_date, has_delete_data, mg_id_list ) = (
-            SELECT AS STRUCT
-                IF (
-                    COUNT(*) > 0 , TRUE, FALSE
-                ) has_new_data,
-                /*
-                    has_new_data describe the existance of data after the last refresh time of platinum
-                */
-                ARRAY_AGG(
-                    DISTINCT IF(created_time is NULL, "2099-01-01" , DATE( DATETIME(created_time,'Asia/Ho_Chi_Minh') ) )
-                ) AS checkpoint_date,
-                COUNTIF( action = 'd' ) > 0 AS has_delete_data,
-                ARRAY_AGG( DISTINCT mg_id) AS mg_id_list
-            FROM silver_buymed_vn.integration_prd_chat_conversation
+        -- Scan silver ONCE; everything below is derived from this small temp table
+        CREATE TEMP TABLE new_records AS (
+            SELECT DISTINCT
+                mg_id,
+                action = 'd' AS is_deleted,
+                IFNULL(DATE(DATETIME(created_time, 'Asia/Ho_Chi_Minh')), DATE '2099-01-01') AS created_date
+            FROM lakehouse-prod-394907.silver_buymed_vn.integration_prd_chat_conversation
             WHERE ingest_time > Ingest_checkpoint
+            
         );
 
-        -- CREATE TEMP TABLE new_records AS (
-        --   SELECT DISTINCT mg_id
-        --   FROM silver_buymed_vn.integration_prd_chat_conversation
-        --   WHERE ingest_time > Ingest_checkpoint
-        -- );
+        SET ( has_new_data, has_delete_data, checkpoint_date ) = (
+            SELECT AS STRUCT
+                COUNT(1) > 0                AS has_new_data,    -- any silver data after the last platinum refresh
+                COUNTIF(is_deleted) > 0     AS has_delete_data,
+                ARRAY_AGG(DISTINCT created_date) AS checkpoint_date
+            FROM new_records
+        );
 
-        IF ( has_new_data = TRUE ) THEN
-            IF (has_delete_data = TRUE) THEN
-              -- if has deleted, then we must get created_date of old data from platinum
-              -- In silver, delete event doesn't store created_time
-              -- So this step is required
-              SET checkpoint_date = ARRAY(
-                SELECT DISTINCT created_date
-                FROM ${self()}
-                WHERE mg_id IN UNNEST(mg_id_list)
-              );
+        IF ( has_new_data ) THEN
+            IF ( has_delete_data ) THEN
+                -- Delete events carry no created_time in silver, so take the
+                -- created_date partitions of the affected records from platinum itself
+                SET checkpoint_date = ARRAY(
+                    SELECT DISTINCT created_date
+                    FROM ${self()}
+                    WHERE mg_id IN (SELECT mg_id FROM new_records)
+                );
             END IF;
 
             DELETE FROM ${self()}
             WHERE
                 created_date IN UNNEST(checkpoint_date)
-                AND mg_id IN UNNEST(mg_id_list)
+                AND mg_id IN (SELECT mg_id FROM new_records)
             ;
         ELSE
             SET Ingest_checkpoint = TIMESTAMP("2099-01-01T00:00:00");
-        END IF ;
+        END IF;
       `      
     )
   }
 }
 
 WITH over_tbl AS (
+        -- key + action of the latest version of each record, in ONE aggregation
     SELECT
         mg_id,
         ARRAY_AGG(
-            key 
-            ORDER BY
-                synced_at DESC,
-                last_updated_time DESC
+            STRUCT(key, action)
+            ORDER BY synced_at DESC, last_updated_time DESC
             LIMIT 1
-        )[0] key ,
-        ARRAY_AGG(
-            action 
-            ORDER BY
-                synced_at DESC,
-                last_updated_time DESC
-            LIMIT 1
-        )[0] action
+        )[OFFSET(0)] AS latest
     FROM silver_buymed_vn.integration_prd_chat_conversation
     ${when(incremental(),  `
     WHERE ingest_time > Ingest_checkpoint - INTERVAL 3 HOUR
-    AND mg_id IN UNNEST(mg_id_list)
+    AND mg_id IN (SELECT mg_id FROM new_records)
     ` )}
-    GROUP BY mg_id HAVING action != "d"
+    GROUP BY mg_id
 )
 SELECT
     *,
@@ -114,7 +99,7 @@ SELECT
     END AS created_date,
     CURRENT_DATETIME() AS platinum_refresh
 FROM silver_buymed_vn.integration_prd_chat_conversation
-WHERE key IN (SELECT o.key FROM over_tbl o)
+WHERE key IN (SELECT latest.key FROM over_tbl WHERE latest.action != 'd')
 ${when(incremental(),  `
     AND ingest_time > Ingest_checkpoint - INTERVAL 3 HOUR
     ` )}
