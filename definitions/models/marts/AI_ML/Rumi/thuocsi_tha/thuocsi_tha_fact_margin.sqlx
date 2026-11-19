@@ -13,7 +13,7 @@ SELECT
     , SUM(outbound_quantity * price) AS total_price
     , SUM(outbound_quantity * (price - rebate)) AS profit
     , SUM(outbound_quantity * (price - rebate)) AS gross_profit
-    , SUM(outbound_quantity * (price - rebate - voucher_discount - voucher_payment)) AS net_profit
+    , SUM(outbound_quantity * (price - rebate) - voucher_discount - voucher_payment) AS net_profit
 FROM gold_buymed_th.fact_margin_outbound_item
 WHERE created_date >= "2025-01-01"
 GROUP BY ALL
