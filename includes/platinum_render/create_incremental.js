@@ -1,82 +1,78 @@
+// Default filter for `ignore_deletion: true` when no custom ignore_query is given:
+// skip the bulk delete events ingested during this window.
+const DEFAULT_IGNORE_DELETION_QUERY = `AND NOT (action = 'd' AND ingest_time BETWEEN '2026-04-19 17:00:00' AND '2026-04-26 17:00:00')`;
+
+// created_date of a record (VN time). NULL created time (e.g. delete events) -> 2099-01-01.
+const createdDateExpr = (config) =>
+  `IFNULL(DATE(DATETIME(${config.createdTime}, 'Asia/Ho_Chi_Minh')), DATE '2099-01-01')`;
+
+// Latest version of a record wins.
+// (action priority `IF (action='d',3, IF (action='u',2,1)) DESC` intentionally disabled)
+const latestOrder = (config) => `synced_at DESC, ${config.lastUpdatedTime} DESC`;
+
+// Silver rows re-read by the main query (buffer before the checkpoint).
+const INGEST_WINDOW = `ingest_time > Ingest_checkpoint - INTERVAL 3 HOUR`;
+
 function createIncremental_preOps({
   config,
   ctx,
-  has_src_created_date = false,
   ingestCutOffInterval = ``,
-  ignore_deletion = false,
   ignore_query = ``,
 }) {
-  let preOperation = ``;
-  // let ignore_query =``;
-  if (ingestCutOffInterval != ``) {
-    ingestCutOffInterval = `WHERE created_date >= CURRENT_DATE() - ${ingestCutOffInterval}`;
-  }
+  if (!ctx.incremental()) return ``;
 
-  // if (ignore_deletion == true) {
-  //     ignore_query== ``? ignore_query = `AND NOT (action = 'd' AND ingest_time BETWEEN '2026-04-19 17:00:00' AND '2026-04-26 17:00:00')`: ignore_query = `${ignore_query}`
-  // }
+  const silver = `${config.source_schema}.${config.tableName}`;
+  const checkpointQuery = (where = ``) => `(
+            SELECT MAX(ingest_time) - INTERVAL 1 HOUR FROM ${ctx.self()}
+            ${where}
+        )`;
 
-  if (ctx.incremental()) {
-    preOperation = `
+  // The fallback only differs from the first query when a cut-off is applied.
+  const checkpoint = ingestCutOffInterval
+    ? `
+        SET Ingest_checkpoint = ${checkpointQuery(`WHERE created_date >= CURRENT_DATE() - ${ingestCutOffInterval}`)};
+        IF Ingest_checkpoint IS NULL THEN
+            SET Ingest_checkpoint = ${checkpointQuery()};
+        END IF;`
+    : `
+        SET Ingest_checkpoint = ${checkpointQuery()};`;
+
+  return `
         # Incremental
         DECLARE has_new_data BOOLEAN;
         DECLARE has_delete_data BOOLEAN;
         DECLARE Ingest_checkpoint TIMESTAMP;
-        DECLARE checkpoint_date ARRAY<date>;
-        DECLARE mg_id_list ARRAY<STRING>;
-        
-        SET Ingest_checkpoint = (
-            SELECT max(ingest_time)  - INTERVAL 1 HOUR  FROM ${ctx.self()}
-            ${ingestCutOffInterval}
-        );
-        IF Ingest_checkpoint IS NULL THEN 
-            SET Ingest_checkpoint = (
-                SELECT max(ingest_time)  - INTERVAL 1 HOUR  FROM ${ctx.self()}
-            );
-        END IF;
+        DECLARE checkpoint_date ARRAY<DATE>;
+        ${checkpoint}
 
+        -- Scan silver ONCE; everything below is derived from this small temp table
         CREATE TEMP TABLE new_records AS (
-            SELECT DISTINCT mg_id
-            FROM ${config.source_schema}.${config.tableName}
+            SELECT DISTINCT
+                mg_id,
+                action = 'd' AS is_deleted,
+                ${createdDateExpr(config)} AS created_date
+            FROM ${silver}
             WHERE ingest_time > Ingest_checkpoint
             ${ignore_query}
         );
 
-        SET ( has_new_data, checkpoint_date, has_delete_data ) = (
+        SET ( has_new_data, has_delete_data, checkpoint_date ) = (
             SELECT AS STRUCT
-                IF (
-                    COUNT(1) > 0 , TRUE, FALSE
-                ) has_new_data,
-                /*
-                    has_new_data describe the existance of data after the last refresh time of platinum
-                */
-                ARRAY_AGG(
-                    DISTINCT IF(${config.createdTime} is NULL, "2099-01-01" , DATE( DATETIME(${config.createdTime},'Asia/Ho_Chi_Minh') ) )
-                ) AS checkpoint_date,
-                COUNTIF( action = 'd' ) > 0 AS has_delete_data,
-                --ARRAY_AGG(DISTINCT mg_id) AS mg_id_list
-            FROM ${config.source_schema}.${config.tableName}
-            WHERE ingest_time > Ingest_checkpoint
-                ${ignore_query}
+                COUNT(1) > 0                AS has_new_data,    -- any silver data after the last platinum refresh
+                COUNTIF(is_deleted) > 0     AS has_delete_data,
+                ARRAY_AGG(DISTINCT created_date) AS checkpoint_date
+            FROM new_records
         );
 
-        -- CREATE TEMP TABLE new_records AS (
-        -- SELECT DISTINCT mg_id
-        -- FROM ${config.source_schema}.${config.tableName}
-        -- WHERE ingest_time > Ingest_checkpoint
-        -- ${ignore_query}
-        -- );
-
-        IF ( has_new_data = TRUE ) THEN
-            IF (has_delete_data = TRUE) THEN
-              -- if has deleted, then we must get created_date of old data from platinum
-              -- In silver, delete event doesn't store created_time
-              -- So this step is required
-              SET checkpoint_date = ARRAY(
-                SELECT DISTINCT created_date
-                FROM ${ctx.self()}
-                WHERE mg_id IN (SELECT mg_id FROM new_records)
-              );
+        IF ( has_new_data ) THEN
+            IF ( has_delete_data ) THEN
+                -- Delete events carry no created_time in silver, so take the
+                -- created_date partitions of the affected records from platinum itself
+                SET checkpoint_date = ARRAY(
+                    SELECT DISTINCT created_date
+                    FROM ${ctx.self()}
+                    WHERE mg_id IN (SELECT mg_id FROM new_records)
+                );
             END IF;
 
             DELETE FROM ${ctx.self()}
@@ -86,72 +82,47 @@ function createIncremental_preOps({
             ;
         ELSE
             SET Ingest_checkpoint = TIMESTAMP("2099-01-01T00:00:00");
-        END IF ;`;
-  }
-  return preOperation;
+        END IF;`;
 }
+
 function createIncremental_query({
   config,
   ctx,
   has_src_created_date = false,
-  ingestCutOffInterval = ``,
-  ignore_deletion = false,
   ignore_query = ``,
 }) {
-  const selectQuery = `
+  const silver = `${config.source_schema}.${config.tableName}`;
+  const incremental = ctx.incremental();
+  const order = latestOrder(config);
+
+  return `
     WITH over_tbl AS (
+        -- key + action of the latest version of each record, in ONE aggregation
         SELECT
             mg_id,
             ARRAY_AGG(
-                key 
-                ORDER BY
-                    synced_at DESC,
-                    --IF (action='d',3, IF (action='u',2,1)) DESC,
-                    ${config.lastUpdatedTime} DESC
+                STRUCT(key, action)
+                ORDER BY ${order}
                 LIMIT 1
-            )[0] key ,
-            ARRAY_AGG(
-                action 
-                ORDER BY
-                    synced_at DESC,
-                    --IF (action='d',3, IF (action='u',2,1)) DESC,
-                    ${config.lastUpdatedTime} DESC
-                LIMIT 1
-            )[0] action
-        FROM ${config.source_schema}.${config.tableName}
-        ${
-          ctx.incremental()
-            ? `
-        WHERE ingest_time > Ingest_checkpoint - INTERVAL 3 HOUR
-        AND mg_id IN (SELECT mg_id FROM new_records)
+            )[OFFSET(0)] AS latest
+        FROM ${silver}
+        WHERE ${incremental ? `${INGEST_WINDOW}
+        AND mg_id IN (SELECT mg_id FROM new_records)` : `1=1`}
         ${ignore_query}
-        `
-            : `WHERE 1=1 ${ignore_query}`
-        }
-        GROUP BY mg_id HAVING action != "d"
+        GROUP BY mg_id
     )
     SELECT
         * ${has_src_created_date ? `EXCEPT (created_date)` : ``},
-        CASE
-            WHEN ${config.createdTime} IS NOT NULL THEN DATE(DATETIME(${config.createdTime}, 'Asia/Ho_Chi_Minh'))
-            ELSE DATE( '2099-01-01' )
-        END AS created_date,
+        ${createdDateExpr(config)} AS created_date,
         CURRENT_DATETIME() AS platinum_refresh
-    FROM ${config.source_schema}.${config.tableName}
-    WHERE key IN (SELECT o.key FROM over_tbl o)
-    ${ctx.incremental() ? `AND ingest_time > Ingest_checkpoint - INTERVAL 3 HOUR ${ignore_query}` : `${ignore_query}`}
+    FROM ${silver}
+    WHERE key IN (SELECT latest.key FROM over_tbl WHERE latest.action != 'd')
+    ${incremental ? `AND ${INGEST_WINDOW}` : ``}
+    ${ignore_query}
 
-    -- For stituation that key is dedup because of manual import
-    QUALIFY ROW_NUMBER() OVER(w) = 1
-    WINDOW w AS (
-        PARTITION BY mg_id
-        ORDER BY synced_at desc,
-            synced_at DESC,
-        --IF (action='d',3, IF (action='u',2,1)) DESC,
-        ${config.lastUpdatedTime} DESC
-    )
+    -- Same key can appear more than once (manual import): keep one row per mg_id
+    QUALIFY ROW_NUMBER() OVER (PARTITION BY mg_id ORDER BY ${order}) = 1
     `;
-  return selectQuery;
 }
 
 function createIncremental({
@@ -164,13 +135,12 @@ function createIncremental({
   ignore_deletion = false,
   ignore_query = ``,
 }) {
-  if (ignore_deletion == true) {
-    ignore_query == ``
-      ? (ignore_query = `AND NOT (action = 'd' AND ingest_time BETWEEN '2026-04-19 17:00:00' AND '2026-04-26 17:00:00')`)
-      : (ignore_query = `${ignore_query}`);
+  if (ignore_deletion && !ignore_query) {
+    ignore_query = DEFAULT_IGNORE_DELETION_QUERY;
   }
+
   return publish(config.tableName, {
-    type: "incremental",
+    type: config.type,
     description: config.description,
     schema: config.target_schema,
     tags,
@@ -180,24 +150,10 @@ function createIncremental({
     bigquery: config.bigquery,
   })
     .preOps((ctx) =>
-      createIncremental_preOps({
-        config,
-        ctx,
-        has_src_created_date,
-        ingestCutOffInterval,
-        ignore_deletion,
-        ignore_query,
-      }),
+      createIncremental_preOps({ config, ctx, ingestCutOffInterval, ignore_query }),
     )
     .query((ctx) =>
-      createIncremental_query({
-        config,
-        ctx,
-        has_src_created_date,
-        ingestCutOffInterval,
-        ignore_deletion,
-        ignore_query,
-      }),
+      createIncremental_query({ config, ctx, has_src_created_date, ignore_query }),
     );
 }
 
