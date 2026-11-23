@@ -1,0 +1,29 @@
+
+config {
+  type: "view",
+  schema: "platinum_buymed_vn",
+  name: "circa_chat_consult_tasks",
+  description : `
+  PIC: long.nguyen
+  View only (silver, latest row per mg_id, no platinum join)
+  `,
+  tags:["platinum","circa_chat"]
+}
+
+WITH silver AS (
+  SELECT
+    `key`, `mg_id`, `task_id`, `source`, `requester_id`, `contact_phone`, `contact_name`, `symptoms`, `symptom_text`, `audience`, `attachments`, `first_message`, `address`, `origin_session_id`, `transferred_by`, `status`, `current_round`, `offered_store_ids`, `excluded_store_ids`, `pending_checkout`, `created_at`, `updated_at`, `claimed_at`, `claimed_pharmacist_id`, `claimed_pharmacist_name`, `claimed_store_id`, `claimed_store_name`, `conversation_id`, `close_reason`, `closed_at`, `first_reply_at`, `synced_at`, `extra_props`, `action`, `ingest_time`,
+    DATE(DATETIME(silver_buymed_vn.MONGOID_TIMESTAMP(mg_id), 'Asia/Ho_Chi_Minh'))
+      AS created_date
+  FROM silver_buymed_vn.circa_chat_consult_tasks
+  QUALIFY ROW_NUMBER() OVER (_window) = 1
+  WINDOW _window AS (
+    PARTITION BY mg_id
+    ORDER BY synced_at DESC,
+      IF(action='d',3, IF(action='u',2,1)) DESC
+  )
+)
+
+SELECT s.*
+FROM silver s
+WHERE action <> "d"
