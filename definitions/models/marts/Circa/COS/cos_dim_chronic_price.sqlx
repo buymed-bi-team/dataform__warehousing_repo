@@ -2,7 +2,6 @@ config {
     type: "table",
     description: `Tracking price for Circa OS
              PIC: huyen.ngo; model_type: Table ;schedule: At minute 15 past hour`,
-    tags: ["custom_1h_past15"],
     name: "cos_dim_chronic_price",
 }
  
@@ -65,7 +64,7 @@ SELECT DISTINCT p.product_id
                , final_sale_price
                , price_af_discount
 ,c.* EXCEPT(product_id, unit, compare_key)
-FROM `gold_buymed_vn2.cos_adhoc_pos_product_client` p
+FROM `gold_buymed_vn2.cos_adhoc_po//s_product_client` p
 LEFT JOIN `gold_buymed_vn2.cos_dim_product` td ON p.product_id = td.product_id AND p.client_id = td.client_id
 LEFT JOIN competitor c on p.key_compare = c.compare_key
 LEFT JOIN gold_buymed_vn2.sku_status_thuocsi i ON p.product_id = i.product_id

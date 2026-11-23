@@ -6,16 +6,14 @@ config {
 }
 
 SELECT
-    DATETIME(o.confirmation_date, "+7") AS date
-    , oi.order_id
-    , oi.sku AS sku_code
-    , oi.total_price
-    , oi.total_price - oi.total_seller_revenue AS profit
-FROM platinum_buymed_cam.marketplace_prd_order_v2_order_item AS oi
-  LEFT JOIN platinum_buymed_cam.marketplace_prd_order_v2_order AS o ON oi.order_id = o.order_id
-WHERE 1=1 
-    AND oi.created_date >= "2025-01-01"
-    AND o.created_date >= "2025-01-01"
-    AND o.confirmation_date IS NOT NULL
-    AND o.status <> "CANCEL"
-    AND outbound_quantity > 0
+    created_date AS date
+    , order_id
+    , main_product_id AS product_id
+    , main_sku AS sku_code
+    , SUM(outbound_quantity * price) AS total_price
+    , SUM(outbound_quantity * (price - rebate)) AS profit
+    , SUM(outbound_quantity * (price - rebate)) AS gross_profit
+    , SUM(outbound_quantity * (price - rebate) - voucher_discount - voucher_payment) AS net_profit
+FROM gold_buymed_cam.fact_margin_outbound_item
+WHERE created_date >= "2025-01-01"
+GROUP BY ALL

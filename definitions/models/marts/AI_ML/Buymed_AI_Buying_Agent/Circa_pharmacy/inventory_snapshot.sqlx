@@ -60,7 +60,7 @@ SELECT
   ,CURRENT_DATE()                           AS snapshot_date
 FROM inv
 LEFT JOIN 
-    (SELECT DISTINCT product_id, product_name, barcode, registration_number, ts_convert_rate FROM `gold_buymed_vn2.cos_dim_product` 
+    (SELECT DISTINCT product_id, product_name, barcode, registration_number, ts_convert_rate FROM `gold_buymed_vn2.circa_dim_master_product` 
      QUALIFY ROW_NUMBER() OVER ( PARTITION BY product_id ORDER BY created_at DESC
   ) = 1)
     p  ON inv.product_id = p.product_id 
