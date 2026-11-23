@@ -85,7 +85,7 @@ SELECT
     -- , g.district_name AS customer_district
     -- , g.province_name AS customer_province
     -- , COALESCE(o.company_invoice_address, CONCAT(c.address, ", ", g.ward_name, ", ", g.district_name, ", ", g.province_name)) AS invoice_address
-    , c.business_scope AS customer_business_type
+    -- , c.business_scope AS customer_business_type
     , ROUND(SUM(IF(ob.product_id <> ob.original_product_id, COALESCE(oi.sales_price, ob.unit_price), ob.unit_price) * ob.outbound_quantity),0) AS value
     , SUM(ob.outbound_quantity) AS quantity
     , ROUND(SUM(IF(ob.product_id <> ob.original_product_id, COALESCE(oi.sales_price, ob.unit_price), ob.unit_price) * ob.outbound_quantity) / SUM(ob.outbound_quantity),0) AS average_price
@@ -109,7 +109,7 @@ FROM outbound AS ob
     LEFT JOIN ${ref("dim_customer")} AS c ON c.customer_id = oi.customer_id
     LEFT JOIN ${ref("dim_geo_location")} AS g ON c.location_code = g.location_code
 WHERE 1=1
-    AND NOT EXISTS (SELECT 1 FROM ${ref("fact_order")} AS o WHERE o.order_id = ob.order_id AND o.source = "clinic-portal")
+    AND NOT EXISTS (SELECT 1 FROM ${ref("fact_order")} AS o WHERE o.order_id = ob.order_id AND o.channel = 'TENDER')
     -- AND so.order_id IS NOT NULL
     AND oi.order_id IS NOT NULL
     AND NOT (p.product_category_commercial = "Rx" AND c.business_scope = "DRUGSTORE" AND p.essential = "NON_ESSENTIAL")
