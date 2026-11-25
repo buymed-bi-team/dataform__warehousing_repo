@@ -314,6 +314,8 @@ SELECT
     flom.last_purchase_thuocsi,
     flom.first_purchase_thuocsi,
     IFNULL(JSON_VALUE(customer.extra_props, "$.membership_type"),"NORMAL") AS membership_type,
+    SAFE_CAST(JSON_VALUE(customer.extra_props, '$.membership_fee.amount') AS INT64) AS membership_fee_amount,
+    JSON_VALUE(customer.extra_props, '$.membership_fee.status') AS membership_fee_status,
     REPLACE((
         SELECT JSON_VALUE(e.public_url)
         FROM UNNEST(JSON_QUERY_ARRAY(customer.gpp)) AS e WITH OFFSET AS idx
