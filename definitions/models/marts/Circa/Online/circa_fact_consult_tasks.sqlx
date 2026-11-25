@@ -1,0 +1,54 @@
+config {
+  type: "table"
+  , schema: "gold_buymed_vn2"
+  , name: "circa_fact_chat_consult_task"
+  , description: "Circa Chat - yêu cầu tư vấn dược sĩ"
+  , bigquery: {
+      partitionBy: "created_date"
+    }
+ // , tags: ["custom_1h_past20"]
+}
+
+WITH test_account AS (
+
+  SELECT * FROM UNNEST([
+    STRUCT('1019492' AS requester_id, 'Toàn Mai - dev' AS note)
+    , ('1194163', 'Dev / Minh tester')
+    , ('1056423', 'Huyền - CS nội bộ')
+    , ('1175411', 'Nguyễn Minh Phúc - nội bộ')
+    , ('1143446', 'Nhi - DS Yến Nhi')
+    , ('1021281', 'Ngân - DS Trúc Ngân')
+   -- , ('1184261', 'Đặng Kim Anh - DS')
+  ])
+)
+  , base_data AS (
+    SELECT DISTINCT task_id
+      , origin_session_id
+      , JSON_VALUE(extra_props, '$.order_id') AS order_id
+      , source
+      , audience
+      , requester_id
+      , transferred_by
+      , NULLIF(TRIM(symptom_text), '') AS symptom_text
+      , first_message
+      , status
+      , close_reason
+      , pending_checkout
+      , claimed_pharmacist_name
+      , claimed_store_name
+      , DATETIME_ADD(created_at, INTERVAL 7 HOUR) created_at
+      , DATE(DATETIME_ADD(created_at, INTERVAL 7 HOUR)) created_date
+      , DATETIME_ADD(claimed_at, INTERVAL 7 HOUR) claimed_at
+      , DATETIME_ADD(claimed_at, INTERVAL 7 HOUR) first_reply_at
+      , DATETIME_ADD(closed_at, INTERVAL 7 HOUR) claimed_at
+    
+    FROM platinum_buymed_vn.circa_chat_consult_tasks
+    WHERE NOT REGEXP_CONTAINS(requester_id,'test' ) 
+          AND requester_id NOT IN (SELECT DISTINCT requester_id FROM test_account )
+
+  )
+--   SELECT DISTINCT source, COUNT(distinct task_id) cnt, MIN (created_at) min_date, max(created_at) max_date  FROM base_data
+--   GROUP BY ALL
+  SELECT *  FROM base_data
+  GROUP BY ALL
+  ORDER BY created_at DESC
