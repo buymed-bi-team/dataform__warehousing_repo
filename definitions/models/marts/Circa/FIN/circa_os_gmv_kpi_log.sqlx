@@ -1,0 +1,15 @@
+config {
+    type: "incremental",
+    description: `PIC: Ha.Lekim
+    log current_month of circa_os_gmv_kpi at every 5:30`,
+    tags: ["5h30"]
+}
+
+
+SELECT *,
+current_date("Asia/Ho_Chi_Minh") as last_update_date,
+current_datetime("Asia/Ho_Chi_Minh") as last_updated_time
+FROM ${ref("circa_os_gmv_kpi")}
+WHERE 1=1
+AND date_type = "MONTH" 
+ ${when(incremental (), `AND start_date >= date_trunc(current_date(),month)`)}
