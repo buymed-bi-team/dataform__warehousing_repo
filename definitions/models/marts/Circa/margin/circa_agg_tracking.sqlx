@@ -70,7 +70,7 @@ WITH
  LEFT JOIN ${ref("gold_buymed_vn2", "cos_fact_order")} i ON o.order_id = i.order_id
   WHERE o.status NOT IN ('RETURNED', 'FAILED_SHIPMENT', 'OUT_OF_STOCK','CANCELED' )
   --ha.lekim excl E-com orders, requested by Fin group
-        and o.ecom_tag = 'NON-ECOM'
+        and o.sales_platform IS NULL
   GROUP BY ALL ) 
  
   SELECT
