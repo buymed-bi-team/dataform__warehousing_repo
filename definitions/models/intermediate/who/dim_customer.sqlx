@@ -316,8 +316,8 @@ SELECT
     IFNULL(JSON_VALUE(customer.extra_props, "$.membership_type"),"NORMAL") AS membership_type,
     SAFE_CAST(JSON_VALUE(customer.extra_props, '$.membership_fee.amount') AS INT64) AS membership_fee_amount,
     JSON_VALUE(customer.extra_props, '$.membership_fee.status') AS membership_fee_status,
-    DATE(SAFE_CAST(COALESCE(JSON_VALUE(customer.extra_props, '$.membership_start_at'), JSON_VALUE(customer.extra_props, '$.membership_review_at')) AS TIMESTAMP) + INTERVAL 7 HOUR) AS membership_start_at,
-    DATE(membership_start_at + INTERVAL 30 DAY) AS membership_expired_at ,
+    DATE(SAFE_CAST(COALESCE(JSON_VALUE(customer.extra_props, '$.membership_expired_at'), JSON_VALUE(customer.extra_props, '$.membership_review_at')) AS TIMESTAMP) + INTERVAL 7 HOUR) AS membership_expired_at,
+    DATE(membership_expired_at - INTERVAL 30 DAY) AS membership_start_at ,
     REPLACE((
         SELECT JSON_VALUE(e.public_url)
         FROM UNNEST(JSON_QUERY_ARRAY(customer.gpp)) AS e WITH OFFSET AS idx
