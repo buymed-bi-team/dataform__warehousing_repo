@@ -22,27 +22,36 @@ WITH test_account AS (
   ])
 )
   , base_data AS (
-    SELECT DISTINCT task_id
+     SELECT DISTINCT task_id
       , origin_session_id
-      , JSON_VALUE(extra_props, '$.order_id') AS order_id
+      , JSON_VALUE(t.extra_props, '$.order_id') AS order_id
       , source
       , audience
+      , contact_phone
+      , contact_name
       , requester_id
       , transferred_by
       , NULLIF(TRIM(symptom_text), '') AS symptom_text
       , first_message
-      , status
+      , t.status
       , close_reason
       , pending_checkout
+      , ARRAY( SELECT JSON_VALUE(x) FROM UNNEST(JSON_QUERY_ARRAY(offered_store_ids)) AS x) AS offered_store_ids
+      , IF(t.claimed_store_id = 'TEAM_ECOM', 'TEAM_ECOM', cs.display_code) AS claimed_store_code
+      , IF(t.claimed_store_id = 'TEAM_ECOM', 'Dược sĩ Circa (Online)', cs.name) AS claimed_store_name
+      , cs.pos_code
+      , pp.province_name
+      , pp.district_name
       , claimed_pharmacist_name
-      , claimed_store_name
-      , DATETIME_ADD(created_at, INTERVAL 7 HOUR) created_at
-      , DATE(DATETIME_ADD(created_at, INTERVAL 7 HOUR)) created_date
-      , DATETIME_ADD(claimed_at, INTERVAL 7 HOUR) claimed_at
-      , DATETIME_ADD(claimed_at, INTERVAL 7 HOUR) first_reply_at
-    --  , DATETIME_ADD(closed_at, INTERVAL 7 HOUR) claimed_at
-    
-    FROM platinum_buymed_vn.circa_chat_consult_tasks
+      , DATETIME_ADD(t.created_at, INTERVAL 7 HOUR) created_at
+      , DATE(DATETIME_ADD(t.created_at, INTERVAL 7 HOUR)) created_date
+      , DATETIME_ADD(t.claimed_at, INTERVAL 7 HOUR) claimed_at
+      , DATETIME_ADD(t.claimed_at, INTERVAL 7 HOUR) first_reply_at
+      , DATETIME_ADD(t.closed_at, INTERVAL 7 HOUR) closed_at
+
+    FROM platinum_buymed_vn.circa_chat_consult_tasks t
+    LEFT JOIN platinum_buymed_vn.circa_online_prd_consumer_store_v2 AS cs ON CAST(cs.store_id AS STRING) = t.claimed_store_id
+    LEFT JOIN gold_buymed_vn2.circa_pos_profile AS pp ON pp.id = cs.pos_id 
     WHERE NOT REGEXP_CONTAINS(requester_id,'test' ) 
           AND requester_id NOT IN (SELECT DISTINCT requester_id FROM test_account )
 
