@@ -27,6 +27,8 @@ WITH test_account AS (
       , JSON_VALUE(extra_props, '$.order_id') AS order_id
       , source
       , audience
+      , contact_phone
+      , contact_name
       , requester_id
       , transferred_by
       , NULLIF(TRIM(symptom_text), '') AS symptom_text
@@ -41,7 +43,7 @@ WITH test_account AS (
       , DATETIME_ADD(claimed_at, INTERVAL 7 HOUR) claimed_at
       , DATETIME_ADD(claimed_at, INTERVAL 7 HOUR) first_reply_at
     --  , DATETIME_ADD(closed_at, INTERVAL 7 HOUR) claimed_at
-    
+
     FROM platinum_buymed_vn.circa_chat_consult_tasks
     WHERE NOT REGEXP_CONTAINS(requester_id,'test' ) 
           AND requester_id NOT IN (SELECT DISTINCT requester_id FROM test_account )
