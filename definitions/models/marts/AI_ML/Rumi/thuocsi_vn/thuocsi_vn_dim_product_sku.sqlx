@@ -2,7 +2,59 @@ config {
     type: 'view',
     schema: "buymed_innovation",
     description: `Product-SKU in the Vietnam marketplace.`,
-    tags: ['AI_THUOCSI_VN']
+    tags: ['AI_THUOCSI_VN'],
+    columns: {
+        product_id: "Product ID.",
+        product_name: "Product name.",
+        sku_code: "SKU code (product + seller).",
+        sku_key: "SKU key combined with warehouse (FC) code (product_id, seller_code, fc_code)",
+        seller_id: "Seller ID.",
+        seller_code: "Seller code.",
+        seller_class: "Seller class (INTERNAL / EXTERNAL).",
+        retail_price_type: "Retail price type of the SKU.",
+        seller_name: "Seller name.",
+        product_category_CAT1: "Level-1 product category. For combo products, taken from the highest-value sub-product. NULL if 'Thuốc (Chưa phân loại)'.",
+        _1st_category_name_CAT2: "Level-2 category (first-level category in product category tree).",
+        main_product_efficacy_CAT3: "Level-3 category: main product efficacy.",
+        retail_category_name_CAT4: "Level-4 category: retail category name.",
+        brand: "Product brand. For combo products, taken from the highest-value sub-product.",
+        manufacturer_name: "Manufacturer short name.",
+        volumes: "Packaging specification / volume.",
+        usage: "Product usage.",
+        dosage_form: "Dosage form.",
+        country_origin: "Country of origin.",
+        final_price: "Final display price of the SKU in the sales region.",
+        final_price_type: "Source/type of the final display price (e.g. deal, campaign, base).",
+        deal_code: "Applied deal code.",
+        campaign_code: "Applied campaign code.",
+        voucher_code: "Applied voucher code (layer 1).",
+        voucher_code_layer_2: "Applied voucher code (layer 2).",
+        price_after_discount: "Price after all discounts applied.",
+        sku_status: "SKU system status.",
+        sku_active: "Whether the SKU is active in the system.",
+        warehouse_code: "Fulfillment center (warehouse) code: BD, HN, DN.",
+        sales_region: "Sales region code.",
+        warehouse_name: "Warehouse name: Bình Dương (BD), Bắc Ninh (HN), Đà Nẵng (DN).",
+        tag_codes: "Comma-separated SKU tag codes.",
+        tag_names: "Comma-separated SKU tag names.",
+        division_ids: "Comma-separated division IDs of the product.",
+        division_names: "Comma-separated division names of the product.",
+        sku_demand_classification: "SKU demand classification.",
+        item_code: "Item code (same as sub_sku_code).",
+        sub_sku_code: "Sub-SKU code.",
+        cic_name: "Assigned CIC username, based on seller rules; only active accounts are kept for internal MEDX/BML and external sellers.",
+        favorite_vendor_code: "Favorite vendor code (internal seller) or seller code (external seller).",
+        favorite_vendor_name: "Favorite vendor name (internal seller) or supplier name (external seller).",
+        line_manager_favorite_vendor_code: "Line-manager vendor code (internal seller) or seller code (external seller).",
+        line_manager_favorite_vendor_name: "Commercial supplier name (internal seller) or supplier name (external seller).",
+        catm_group: "Category management group.",
+        brand_type: "Brand type.",
+        chronic: "Whether the product is for chronic disease.",
+        essential: "Whether the product is an essential product.",
+        product_status: "Product status.",
+        product_fc_top: "Top-500 product group in the warehouse; 'OTHER' if not ranked.",
+        max_quantity_per_order: "Maximum quantity that customer can order"
+    }
 }
 
 WITH
@@ -125,6 +177,8 @@ SELECT
     , p.chronic
     , p.essential
     , p.product_status
+    , COALESCE(tp.top500, 'OTHER') AS product_fc_top
+    , LEAST(s.max_quantity_per_order, IF(s.is_active_limit, s.quantity_per_day, 1000000), s.available_qty) AS max_quantity_per_order
 FROM ${ref('gold_buymed_vn2', 'dim_sku_sales_region_full')} AS s
     LEFT JOIN ${ref('gold_buymed_vn2', 'dim_seller')} AS sel ON s.seller_code = sel.supplier_code
     LEFT JOIN ${ref('gold_buymed_vn2', 'dim_vendor')} AS ven ON s.fv_code = ven.supplier_code
@@ -143,4 +197,5 @@ FROM ${ref('gold_buymed_vn2', 'dim_sku_sales_region_full')} AS s
         FROM ${source.platinum}.core_prd_account_account
         QUALIFY ROW_NUMBER() OVER(PARTITION BY username) = 1
     ) AS u ON s.cic_name = u.username
+    LEFT JOIN gold_buymed_vn2.dim_product_fc_top500 AS tp ON tp.product_id = s.product_id AND tp.fc_code = s.fc_code
 WHERE sl.code NOT IN ('MEDC', 'MED_NT', 'MEDX-HN', 'DENX', '9SUUUUUUUU', 'QMQEM8DN9F', 'UQRRRRRRRR', 'TAM_GIA', 'I1I4OQEM8D')
