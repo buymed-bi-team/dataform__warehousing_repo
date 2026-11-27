@@ -43,7 +43,7 @@ WITH fact_order_item AS (
     WHERE
       order_code IS NOT NULL 
         and sales_platform IS NULL 
-        AND not REGEXP_CONTAINS(LOWER(checkout_source),"ecom")
+        AND not REGEXP_CONTAINS(LOWER(COALESCE(checkout_source,"")),"ecom")
     GROUP BY
       ALL )
     , fact_return_item as (

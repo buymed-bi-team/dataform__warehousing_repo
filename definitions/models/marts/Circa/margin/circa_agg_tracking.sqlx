@@ -71,7 +71,7 @@ WITH
   WHERE o.status NOT IN ('RETURNED', 'FAILED_SHIPMENT', 'OUT_OF_STOCK','CANCELED' )
   --ha.lekim excl E-com orders, requested by Fin group
         and o.sales_platform IS NULL 
-        AND not REGEXP_CONTAINS(LOWER(checkout_source),"ecom")
+        AND not REGEXP_CONTAINS(LOWER(COALESCE(checkout_source,"")),"ecom")
   GROUP BY ALL ) 
  
   SELECT
