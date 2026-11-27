@@ -11,6 +11,7 @@ SELECT
     , store_type
     , CONCAT('https://thuocsi.vn/flagship-store/', slug) AS store_url
     , 'VENDOR' AS supplier_type
+    , 'MAIN' AS store_kind
 FROM ${source.platinum}.seller_prd_core_vendor_store
 UNION ALL
 SELECT
@@ -22,4 +23,5 @@ SELECT
     , store_type
     , CONCAT('https://thuocsi.vn/', IF(store_type = 'FLAGSHIP', 'flagship-store/', 'seller/'), slug ) AS store_url
     , 'SELLER'
+    , JSON_VALUE(extra_props, '$.store_kind') AS store_kind
 FROM ${source.platinum}.seller_prd_core_seller_store
