@@ -41,7 +41,9 @@ WITH fact_order_item AS (
     FROM
       ${ref("gold_buymed_vn2", "fact_circa_margin_item")}
     WHERE
-      order_code IS NOT NULL and ecom_tag = 'NON-ECOM'
+      order_code IS NOT NULL 
+        and sales_platform IS NULL 
+        AND not REGEXP_CONTAINS(LOWER(COALESCE(checkout_source,"")),"ecom")
     GROUP BY
       ALL )
     , fact_return_item as (
