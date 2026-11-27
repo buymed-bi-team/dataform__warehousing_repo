@@ -10,6 +10,8 @@ config {
     }
 }
 
+WITH base_data AS (
+
 
 SELECT DISTINCT booking_id
                , o.code AS booking_code
@@ -38,3 +40,30 @@ SELECT DISTINCT booking_id
                , JSON_VALUE(o.extra_props, '$.referral_source') AS referral_source
 FROM platinum_buymed_vn.circa_online_prd_consumer_clinic_bookings o 
 LEFT JOIN platinum_buymed_vn.circa_online_prd_consumer_clinics i ON o.clinic_code = i.code
+) 
+, b AS (
+  SELECT *
+    ,REGEXP_REPLACE(REGEXP_REPLACE(patient_phone, r'\D', ''), r'^84', '0') AS phone_norm
+    ,SAFE_CAST(REGEXP_EXTRACT(clinic_code, r'\d+') AS INT64) AS clinic_id
+  FROM base_data
+)
+, staff_phone AS (
+  SELECT DISTINCT
+    t.clinic_id,
+    s.role,
+    TRIM(JSON_VALUE(s.profile, '$.name')) AS staff_name,
+    REGEXP_REPLACE(REGEXP_REPLACE(JSON_VALUE(s.profile, '$.phone'), r'\D', ''), r'^84', '0') AS phone
+  FROM `platinum_buymed_vn.circa_online_prd_consumer_clinic_staff` s
+  JOIN `platinum_buymed_vn.circa_online_prd_consumer_clinic_tenants` t USING (tenant_id)
+  WHERE JSON_VALUE(s.profile, '$.phone') IS NOT NULL
+)
+
+SELECT
+  b.* EXCEPT (phone_norm, clinic_id)
+  , EXISTS (SELECT 1 FROM staff_phone sp  WHERE sp.phone = b.phone_norm AND sp.clinic_id = b.clinic_id) AS is_clinic_staff_phone  -- trùng SĐT nhân viên của chính phòng khám được đặt
+  , EXISTS (SELECT 1 FROM staff_phone sp  WHERE sp.phone = b.phone_norm) AS is_any_clinic_staff_phone   -- trùng SĐT nhân viên của bất kỳ phòng khám nào
+  , (SELECT STRING_AGG(DISTINCT sp.staff_name, ', ') FROM staff_phone sp
+      WHERE sp.phone = b.phone_norm AND sp.clinic_id = b.clinic_id)       AS clinic_staff_name
+FROM b
+
+
