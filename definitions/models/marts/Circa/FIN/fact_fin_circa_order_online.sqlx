@@ -79,7 +79,8 @@ SELECT DISTINCT
     g.pos_id as affiliate_pos_id,
     JSON_EXTRACT_SCALAR(a.extra_props, '$.checkout_source') AS checkout_source,
     JSON_EXTRACT_SCALAR(a.extra_props, '$.sales_platform') AS sales_platform,
-    JSON_EXTRACT_SCALAR(a.extra_props, '$.partner_ref_code') AS partner_ref_code,
+    COALESCE(JSON_EXTRACT_SCALAR(a.extra_props, '$.partner_ref_code'),
+        JSON_EXTRACT_SCALAR(a.extra_props, '$.external_order_code')) AS partner_ref_code,
     mdm_ward.name as ward_name,
     mdm_district.name as district_name,
     mdm_province.name as province_name
