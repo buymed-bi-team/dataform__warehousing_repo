@@ -18,7 +18,7 @@ WITH customer_base AS (
 SELECT
      o.customer_phone_cleaned
     ,MAX(NULLIF(NULLIF(o.gender, 'UNKNOWN'), '')) AS gender
-    ,ARRAY_AGG(o.tag IGNORE NULLS ORDER BY o.created_date DESC LIMIT 1)[SAFE_OFFSET(0)] AS tags
+    ,ARRAY_AGG(o.tag IGNORE NULLS ORDER BY o.created_date DESC LIMIT 1)[SAFE_OFFSET(0)] AS tag
     ,MAX(o.age)  AS customer_age
     ,MAX(o.title) AS title
     ,COUNT(DISTINCT o.order_code) AS total_orders
@@ -72,7 +72,7 @@ SELECT
             ELSE '>=60'
           END
         ELSE
-          CASE tags
+          CASE tag
             WHEN 'UNDER_18'    THEN '<18'
             WHEN 'GEN_Z'       THEN '18-27'
             WHEN 'MILLENNIALS' THEN '28-43'
