@@ -21,7 +21,8 @@ SELECT p.* except(thuocsi_id)
            WHEN p.code = 'POS0024' THEN 'Active'
            ELSE s.status
       END AS actual_status
-      , m.name AS province_name
+      , CASE WHEN p.id = '44dfaa6d-e285-46ed-9e1f-85643fa45421' THEN 'Thành phố Hồ Chí Minh'
+            ELSE m.name END AS province_name
       , d.name AS district_name
       , w.name AS ward_name
 FROM ${source.circa_os}.entity_pos_profile p 
