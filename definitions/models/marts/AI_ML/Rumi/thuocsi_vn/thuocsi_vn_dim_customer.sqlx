@@ -1,13 +1,10 @@
 config {
-    type: 'operations',
+    type: 'table',
     schema: "buymed_innovation",
     description: `Customer in the Vietnam marketplace.`,
     tags: ['AI_THUOCSI_VN', 'custom_1h_past10']
 }
 
-TRUNCATE TABLE buymed_innovation.thuocsi_vn_dim_customer;
-
-INSERT INTO buymed_innovation.thuocsi_vn_dim_customer
 
 WITH
     cte AS (
@@ -33,6 +30,8 @@ WITH
             , DATE(a.last_purchase) AS last_order_date
             , c.urban_rural
             , a.membership_type
+            , a.level_point
+            , a.loyalty_point
             , 'THUOCSI' AS system
         FROM ${ref('gold_buymed_vn2', 'dim_customer')} AS a
             -- LEFT JOIN gold_buymed_vn2.dim_customer_tag_priority AS b USING(customer_id)
@@ -44,7 +43,7 @@ WITH
             , NULL
             , NULL
             , name
-            , ''
+            , SAFE_CAST(NULL AS STRING)
             , status
             , "HOSPITAL"
             -- , "3. TENDER"
@@ -55,14 +54,16 @@ WITH
             , c.district_name AS customer_district_name
             , c.province_name AS customer_province_name
             , c.region_name AS customer_region_name
-            , ""
+            , SAFE_CAST(NULL AS STRING)
             , t.first_purchase
             , t.last_purchase
             , CASE
                 WHEN REGEXP_CONTAINS(LOWER(address), 'thành phố|tp')  THEN "Urban"
                 ELSE "Rural"
             END 
-            , ""
+            , SAFE_CAST(NULL AS STRING)
+            , NULL
+            , NULL
             , "TAYAU"
         FROM platinum_buymed_vn.tender_prd_core_tender_beneficiaries AS a
         LEFT JOIN (
