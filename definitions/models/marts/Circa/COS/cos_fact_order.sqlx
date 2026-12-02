@@ -135,7 +135,7 @@ FROM (
 )
 
 SELECT a.*
-       ,b.customer_phone_cleaned
+       , COALESCE(b.customer_phone_cleaned, customer_phone) AS customer_phone_cleaned
         ,CASE
              WHEN customer_phone_cleaned IS NULL THEN TRUE
              WHEN status NOT IN ('COMPLETED', 'COMPLETE_SHIPPING') THEN FALSE
