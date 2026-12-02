@@ -102,7 +102,11 @@ SELECT  TIMESTAMP_ADD(CURRENT_TIMESTAMP(), INTERVAL 7 HOUR) AS transformed_at
        ,e.title
        ,concat(o.updated_by,"_", o.client_id) as updated_by_client_id
        ,e.gender 
-       ,JSON_VALUE(e.tags, '$[0]') AS tag
+       ,UPPER(TRIM(JSON_VALUE(e.tags, '$[0]')))                        AS tag
+       ,SAFE_CAST(SUBSTR(CAST(e.date_of_birth AS STRING), 1, 10) AS DATE) AS dob
+       , DATE_DIFF(CURRENT_DATE('Asia/Ho_Chi_Minh'), dob, YEAR)
+        - IF(FORMAT_DATE('%m%d', CURRENT_DATE('Asia/Ho_Chi_Minh')) < FORMAT_DATE('%m%d', dob), 1, 0)  AS age
+      -- ,SAFE_CAST(SUBSTR(CAST(m.date_of_birth AS STRING), 1, 10) AS DATE) AS dob
 FROM base_data o
 LEFT JOIN ${source.ref}.circa_online_order i ON o.reference_order_in_platform = i.order_code
 LEFT JOIN ${source.circa_os}.entity_customer e ON o.entity_id = e.id 
