@@ -82,7 +82,7 @@ WITH
     ON roid.id = ptd.ref_id
     LEFT JOIN (select * from ${ref("fact_fin_circa_inventory_allocation")} 
     WHERE type IN ('COMPLETED_PUT_RETURN_ORDER', 'RETURN_ORDER_DEMOLISH')) poi
-    ON ptd.id = poi.item_ref_id
+    ON ptd.id = poi.item_ref_id OR ptd.ref_id = poi.item_ref_id
     LEFT JOIN ${ref("fact_fin_circa_order")} o 
     ON ro.order_id = o.order_id
     LEFT JOIN  ${ref("fact_fin_circa_online_order_item")} ol 
