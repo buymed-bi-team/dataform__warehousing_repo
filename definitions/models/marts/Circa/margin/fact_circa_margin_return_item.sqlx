@@ -15,7 +15,7 @@ config {
     }
 }
 WITH
-return_item AS (
+stg_return_item AS (
     select 
         ri.*,
         SAFE_DIVIDE(
@@ -35,65 +35,65 @@ return_item AS (
     ON ri.doc_code = p.po_code
     AND ri.product_id = p.product_id
     GROUP BY ALL
-)
+    )
 select 
-        r.pos_id,
-        ri.* except(order_discount_product, order_discount_order),
-        sum(
-            if(discount_logic_change = 0,
-            unit_price*quantity_po 
-            - (COALESCE(r.discount_amount,0) + COALESCE(r.loyalty_discount_amount,0) + COALESCE(r.external_discount_amount,0))*ri.voucher_contribution,
-            unit_price*quantity_po)) as return_amount,
-        SUM(
-            CASE
-                WHEN ri.owner_name <> 'CIRCA MARKETING' 
-                    AND (ri.gift_code IS NULL OR ri.gift_code = '') 
-                    AND ri.product_id NOT IN (2010834, 2010836, 2010837, 2010838, 2010840) 
-                THEN ri.cost_price_include_tax * ri.base_quantity_po
-                ELSE 0
-                END
-        ) AS cogs_circa_return,
-        SUM(
-            CASE
-                WHEN ri.owner_name <> 'CIRCA MARKETING' 
-                    AND (ri.gift_code IS NULL OR ri.gift_code = '') 
-                    AND ri.product_id NOT IN (2010834, 2010836, 2010837, 2010838, 2010840) 
-                THEN ri.base_unit_cost_price_ts * ri.base_quantity_po
-                ELSE 0
-                END
-        ) AS cogs_buymed_return,
-        SUM(
-            CASE
-                WHEN (ri.owner_name <> 'CIRCA MARKETING' 
-                    AND ri.gift_code IS NOT NULL AND ri.gift_code <> '' 
-                    AND ri.product_id NOT IN (941832, 941878, 1101283, 2003919, 2004189, 2010834, 2010836, 2010837, 2010838, 2010840, 300704)) 
-                OR ( ri.owner_name = 'CIRCA MARKETING' 
-                    AND ri.product_id NOT IN (941832, 941878, 1101283, 2003919, 2004189, 2010834, 2010836, 2010837, 2010838, 2010840, 300704)) 
-                THEN ri.cost_price_include_tax * ri.base_quantity_po
-                ELSE 0
-                END
-        ) AS voucher_gift_circa_return,
-        SUM(
-            CASE
-                WHEN (ri.owner_name <> 'CIRCA MARKETING' 
-                    AND ri.gift_code IS NOT NULL AND ri.gift_code <> '' 
-                    AND ri.product_id NOT IN (941832, 941878, 1101283, 2003919, 2004189, 2010834, 2010836, 2010837, 2010838, 2010840, 300704)) 
-                OR ( ri.owner_name = 'CIRCA MARKETING' 
-                    AND ri.product_id NOT IN (941832, 941878, 1101283, 2003919, 2004189, 2010834, 2010836, 2010837, 2010838, 2010840, 300704)) 
-                THEN ri.base_unit_cost_price_ts * ri.base_quantity_po
-                ELSE 0
-                END
-        ) AS voucher_gift_buymed_return,
-        SUM(item_discount_amount*quantity_po) deal_return,
-        SUM(
-            IF(discount_logic_change = 0, 
-                (COALESCE(r.discount_amount,0) + COALESCE(r.loyalty_discount_amount,0) + COALESCE(r.external_discount_amount,0))*ri.voucher_contribution + COALESCE(voucher_discount_deal_1k,0),
-                quantity_po*total_allocated_discount_amount)
-            ) voucher_circa_return,
-        sum(order_discount_order*quantity_po) order_discount_order,
-        sum(order_discount_product*quantity_po) order_discount_product
-        from  ${ref("gold_buymed_vn2","fact_fin_circa_return")} r
-        left join return_item ri
-        on r.return_order_id = ri.return_order_id
-        where r.status = 'COMPLETED'
-        GROUP BY ALL
+    r.pos_id,
+    ri.* except(order_discount_product, order_discount_order, item_discount_amount, combo_discount_amount),
+    sum(
+        if(discount_logic_change = 0,
+        unit_price*quantity_po 
+        - (COALESCE(r.discount_amount,0) + COALESCE(r.loyalty_discount_amount,0) + COALESCE(r.external_discount_amount,0))*ri.voucher_contribution,
+        unit_price*quantity_po)) as return_amount,
+    SUM(
+        CASE
+            WHEN ri.owner_name <> 'CIRCA MARKETING' 
+                AND (ri.gift_code IS NULL OR ri.gift_code = '') 
+                AND ri.product_id NOT IN (2010834, 2010836, 2010837, 2010838, 2010840) 
+            THEN ri.cost_price_include_tax * ri.base_quantity_po
+            ELSE 0
+            END
+    ) AS cogs_circa_return,
+    SUM(
+        CASE
+            WHEN ri.owner_name <> 'CIRCA MARKETING' 
+                AND (ri.gift_code IS NULL OR ri.gift_code = '') 
+                AND ri.product_id NOT IN (2010834, 2010836, 2010837, 2010838, 2010840) 
+            THEN ri.base_unit_cost_price_ts * ri.base_quantity_po
+            ELSE 0
+            END
+    ) AS cogs_buymed_return,
+    SUM(
+        CASE
+            WHEN (ri.owner_name <> 'CIRCA MARKETING' 
+                AND ri.gift_code IS NOT NULL AND ri.gift_code <> '' 
+                AND ri.product_id NOT IN (941832, 941878, 1101283, 2003919, 2004189, 2010834, 2010836, 2010837, 2010838, 2010840, 300704)) 
+            OR ( ri.owner_name = 'CIRCA MARKETING' 
+                AND ri.product_id NOT IN (941832, 941878, 1101283, 2003919, 2004189, 2010834, 2010836, 2010837, 2010838, 2010840, 300704)) 
+            THEN ri.cost_price_include_tax * ri.base_quantity_po
+            ELSE 0
+            END
+    ) AS voucher_gift_circa_return,
+    SUM(
+        CASE
+            WHEN (ri.owner_name <> 'CIRCA MARKETING' 
+                AND ri.gift_code IS NOT NULL AND ri.gift_code <> '' 
+                AND ri.product_id NOT IN (941832, 941878, 1101283, 2003919, 2004189, 2010834, 2010836, 2010837, 2010838, 2010840, 300704)) 
+            OR ( ri.owner_name = 'CIRCA MARKETING' 
+                AND ri.product_id NOT IN (941832, 941878, 1101283, 2003919, 2004189, 2010834, 2010836, 2010837, 2010838, 2010840, 300704)) 
+            THEN ri.base_unit_cost_price_ts * ri.base_quantity_po
+            ELSE 0
+            END
+    ) AS voucher_gift_buymed_return,
+    SUM((item_discount_amount+combo_discount_amount)*quantity_po) deal_return,
+    SUM(
+        IF(discount_logic_change = 0, 
+            (COALESCE(r.discount_amount,0) + COALESCE(r.loyalty_discount_amount,0) + COALESCE(r.external_discount_amount,0))*ri.voucher_contribution + COALESCE(voucher_discount_deal_1k,0),
+            quantity_po*total_allocated_discount_amount)
+    ) AS voucher_circa_return,
+    sum(order_discount_order*quantity_po) order_discount_order,
+    sum(order_discount_product*quantity_po) order_discount_product
+    from  ${ref("gold_buymed_vn2","fact_fin_circa_return")} r
+    left join stg_return_item ri
+    on r.return_order_id = ri.return_order_id
+    where r.status = 'COMPLETED'
+    GROUP BY ALL
