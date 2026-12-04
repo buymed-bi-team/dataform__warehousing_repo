@@ -117,7 +117,10 @@ WITH
     )
 
 SELECT
-    s.product_id
+    DATE(s.sku_created_at) AS sku_created_date
+    , DATE(s.sku_approved_at) AS sku_created_date
+    , DATE(p.product_created_at) AS product_created_date
+    , s.product_id
     , s.product_name
     , s.sku_code
     , s.sku_key_fc_code AS sku_key
