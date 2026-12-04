@@ -1,0 +1,29 @@
+
+config {
+  type: "view",
+  schema: "platinum_buymed_vn",
+  name: "circa_online_prd_social_poster_engagement_ratings",
+  description : `
+  PIC: long.nguyen
+  View only (silver, latest row per mg_id, no platinum join)
+  `,
+  tags:["platinum","circa_online_prd_social_poster"]
+}
+
+WITH silver AS (
+  SELECT
+    `key`, `mg_id`, `target_id`, `target_type`, `guest_id`, `account_id`, `comment`, `created_at`, `image_urls`, `ip_hash`, `score`, `status`, `updated_at`, `user_agent`, `synced_at`, `extra_props`, `action`, `ingest_time`,
+    DATE(DATETIME(silver_buymed_vn.MONGOID_TIMESTAMP(mg_id), 'Asia/Ho_Chi_Minh'))
+      AS created_date
+  FROM silver_buymed_vn.circa_online_prd_social_poster_engagement_ratings
+  QUALIFY ROW_NUMBER() OVER (_window) = 1
+  WINDOW _window AS (
+    PARTITION BY mg_id
+    ORDER BY synced_at DESC,
+      IF(action='d',3, IF(action='u',2,1)) DESC
+  )
+)
+
+SELECT s.*
+FROM silver s
+WHERE action <> "d"
