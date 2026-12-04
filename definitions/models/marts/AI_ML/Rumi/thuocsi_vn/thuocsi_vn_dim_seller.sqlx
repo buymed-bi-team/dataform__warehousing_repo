@@ -1,0 +1,17 @@
+config {
+    type: 'view',
+    schema: "buymed_innovation",
+    description: `Seller in the Vietnam marketplace.`,
+    tags: ['AI_THUOCSI_VN'],
+}
+
+SELECT
+    supplier_id AS seller_id
+    , supplier_code AS seller_code
+    , supplier_name AS seller_name
+    , supplier_class AS seller_class
+    , supplier_type AS seller_type
+    , supplier_status AS seller_status
+    , DATE(created_at) AS seller_created_date
+    , DATE(approved_at) AS seller_approved_date
+FROM ${ref("gold_buymed_vn2", "dim_seller")}

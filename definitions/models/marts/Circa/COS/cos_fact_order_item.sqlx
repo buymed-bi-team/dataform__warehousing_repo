@@ -296,6 +296,7 @@ SELECT DISTINCT
     ,c.product_id AS combo_id
     ,p.product_name AS combo_name
     ,DATE(COALESCE(pid.first_put_at, pid.first_gr_at))      AS stock_date
+    , fo.pos_code 
 FROM final i
 LEFT JOIN ${ref('cos_fact_order')} fo ON i.order_id = fo.order_id
 LEFT JOIN ${ref('circa_dim_retail_unit')} cv  ON cv.product_id = i.product_id AND cv.convert_unit = i.unit
