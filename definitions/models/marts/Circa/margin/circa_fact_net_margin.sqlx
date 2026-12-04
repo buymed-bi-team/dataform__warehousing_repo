@@ -49,7 +49,7 @@ WITH fact_order_item AS (
 , fact_return_item as (
   select 
     completed_date,
-    order_id,
+    order_code,
     product_id,
     sku_code,
     sum(base_quantity_po) as base_quantity_return,
@@ -79,7 +79,7 @@ WITH fact_order_item AS (
       as net_profit_circa
   from fact_order_item a
   left join fact_return_item b 
-  on a.order_id = b.order_id
+  on a.order_code = b.order_code
   and a.product_id = b.product_id
   and a.sku_code = b.sku_code
   )
