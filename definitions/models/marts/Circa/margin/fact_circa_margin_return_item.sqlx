@@ -45,6 +45,7 @@ select
     ri.product_id, 
     ri.sku_code,
     ri.doc_code, 
+    ri.lot_id,
     ri.fulfillment_method, 
     ri.owner_name,
     ri.unit,
@@ -111,7 +112,8 @@ select
             quantity_po*total_allocated_discount_amount)
     ) AS voucher_circa_return,
     sum(order_discount_order*quantity_po) order_discount_order,
-    sum(order_discount_product*quantity_po) order_discount_product
+    sum(order_discount_product*quantity_po) order_discount_product,
+    sum(voucher_discount_amount) voucher_discount_amount
     from  ${ref("gold_buymed_vn2","fact_fin_circa_return")} r
     left join stg_return_item ri
     on r.return_order_id = ri.return_order_id
