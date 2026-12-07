@@ -14,7 +14,7 @@ SELECT DISTINCT
     , l.product_link AS  substitute_product_link
 FROM (SELECT
         product_id, product_name
-      FROM ${ref("gold_buymed_vn2", "cos_dim_product")}
+      FROM ${ref("gold_buymed_vn2", "circa_dim_master_product")}
       GROUP BY ALL
 ) AS p
     LEFT JOIN platinum_buymed_vn.marketplace_prd_product_v2_substitute_product AS a ON p.product_id = a.product_id
