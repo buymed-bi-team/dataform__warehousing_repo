@@ -31,5 +31,6 @@ FROM `lakehouse-prod-394907.gold_buymed_th.dim_sku` AS s
             sku
             , REGEXP_REPLACE(TO_JSON_STRING(tags), r'[\[\{\}\]]', '') AS tags
             , demand_classification_code
+            , item_code
         FROM platinum_buymed_th.marketplace_prd_product_v2_sku
-    ) AS t ON s.sku_code = t.sku
+    ) AS t ON s.item_code = t.item_code
