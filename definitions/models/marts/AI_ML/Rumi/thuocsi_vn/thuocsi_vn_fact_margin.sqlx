@@ -1,9 +1,25 @@
 config {
-    type: 'view',
+    type: 'incremental',
     schema: "buymed_innovation",
     description: `Margin of the Vietnam marketplace.`,
-    tags: ['AI_THUOCSI_VN']
+    tags: ['AI_THUOCSI_VN', 'custom_1h_past10'],
+    bigquery: {
+        partitionBy: "created_date",
+        clusterBy: ["product_id", "sku_key", "channel"]
+    },
 }
+
+pre_operations {
+    ${when(
+        incremental(),
+        `     
+            DELETE FROM ${self()}
+            WHERE DATE(created_date) >= DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 2 MONTH);            
+        `
+        )
+    }
+}
+
 
 
 WITH 
@@ -16,7 +32,7 @@ WITH
             , order_status
         FROM ${ref("gold_buymed_vn2", "fact_order")}
         WHERE 1=1
-            AND DATE(created_at) >= "2025-01-01"
+            AND DATE(created_at) >= ${when(incremental(), `DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 2 MONTH)`, `"2025-01-01"`)}
             AND order_status <> "CANCEL"
         UNION ALL
         SELECT
@@ -31,7 +47,7 @@ WITH
         FROM ${source.platinum}.tender_prd_core_tender_orders AS a
             LEFT JOIN ${ref("gold_buymed_vn2", "dim_province")} AS p ON a.province_code = p.province_code
         WHERE 1=1
-            AND created_date >= "2025-01-01"
+            AND created_date >= ${when(incremental(), `DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 2 MONTH)`, `"2025-01-01"`)}
             AND status <> "CANCELLED"
     ),
 
@@ -48,7 +64,7 @@ WITH
             , SUM(outbound_quantity * rebate) AS cogs_after_rebate
             , SUM(outbound_quantity * price) AS total_price
         FROM gold_buymed_vn2.fact_order_item_margin_internal_outbound
-        WHERE created_date >= "2025-01-01"
+        WHERE created_date >= ${when(incremental(), `DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 2 MONTH)`, `"2025-01-01"`)}
         GROUP BY ALL
         UNION ALL
         SELECT
@@ -64,7 +80,7 @@ WITH
             , SUM(outbound_quantity * price)
         FROM gold_buymed_vn2.fact_order_item_margin_tayau_outbound AS a
             -- LEFT JOIN ${ref('gold_buymed_vn2','dim_sku')} AS b ON LEFT(a.item_code, LENGTH(a.item_code) -2) = b.sku_code
-        WHERE created_date >= "2025-01-01"
+        WHERE created_date >= ${when(incremental(), `DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 2 MONTH)`, `"2025-01-01"`)}
         GROUP BY ALL
         UNION ALL
         SELECT
@@ -80,7 +96,7 @@ WITH
             , a.price * outbound_quantity AS total_price
         FROM gold_buymed_vn2.fact_order_item_margin_seller_outbound AS a
         WHERE 1=1 
-            AND a.created_date >= "2025-01-01"
+            AND a.created_date >= ${when(incremental(), `DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 2 MONTH)`, `"2025-01-01"`)}
     )
 
     , voucher_internal AS (
