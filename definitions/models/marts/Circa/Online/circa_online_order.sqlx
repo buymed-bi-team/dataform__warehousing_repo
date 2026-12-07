@@ -41,6 +41,7 @@ SELECT TIMESTAMP_ADD(CURRENT_TIMESTAMP(), INTERVAL 7 HOUR)                      
       ,JSON_VALUE(o.extra_props, '$.discount_delivery_fee')                          AS discount_delivery_fee
       ,delivery_method_fee - CAST(JSON_VALUE(o.extra_props, '$.discount_delivery_fee') AS INT64 ) AS delivery_method_fee_after_discount
       ,JSON_VALUE(o.extra_props, '$.admin_note')                                     AS admin_note
+      , LOWER(NORMALIZE(IFNULL(JSON_VALUE(o.extra_props, '$.admin_note'),''), NFC)) AS an
       ,JSON_VALUE(o.extra_props, '$.system_note')                                    AS system_note
       ,JSON_VALUE(o.extra_props, '$.is_split_payment')                               AS is_split_payment
       ,CAST(JSON_VALUE(o.extra_props, '$.wallet_paid_amount') AS INT64)              AS wallet_paid_amount
@@ -68,6 +69,7 @@ SELECT TIMESTAMP_ADD(CURRENT_TIMESTAMP(), INTERVAL 7 HOUR)                      
       ,o.status                                                                      AS o2o_status -- DELIVERED/WAIT_TO_DELIVER/WAIT_TO_CONFIRM/CANCEL  
       ,o.cancellation_type
       ,o.cancellation_note
+      ,LOWER(NORMALIZE(IFNULL(o.cancellation_note,''), NFC)) AS cn
       ,sale_order_status                                                             --NULL/WAIT_TO_DELIVER/NEW/DELIVERED/CANCELED/FAIL_TO_DELIVER
       ,i.code                                                                        AS assigned_order_codes
       ,i.pos_id                                                                      AS assigned_pos_id  
@@ -117,7 +119,8 @@ LEFT JOIN `platinum_buymed_vn.circa_online_prd_consumer_store_v2` AS d
 LEFT JOIN platinum_buymed_vn.circa_online_prd_consumer_customer m ON o.customer_phone = m.phone_number
 GROUP BY ALL
 
-),map_deliver AS (
+)
+,map_deliver AS (
 SELECT DISTINCT o.*
        ,s.sender_name
        ,s.status
@@ -140,7 +143,8 @@ GROUP BY ALL
                    , province_name
 FROM `gold_buymed_vn2.dim_geo_location`
 )
-SELECT o.* except(delivery_tags)
+
+SELECT o.* except(delivery_tags, an, cn)
       , CASE WHEN sales_channel = 'TIKTOK_VIVITA' OR checkout_source = 'ecom_tiki' 
              THEN 'ecom' ELSE 'normal' END AS order_channel
        ,CASE WHEN delivery_tags = 'giao-30ph' OR delivery_tags = '30ph' THEN '1. giao-30ph'
@@ -154,132 +158,66 @@ SELECT o.* except(delivery_tags)
        ,CASE
   WHEN  o2o_status <>  'CANCELED' THEN NULL
   -- 1. Thanh toán
-  WHEN cancellation_type IN ('PAYMENT_EXPIRED', 'UPDATE_PAYMENT_METHOD', 'VOUCHER_ISSUE')
-    THEN '1. Vấn đề thanh toán'
+  WHEN cancellation_type IN ('PAYMENT_EXPIRED','UPDATE_PAYMENT_METHOD','VOUCHER_ISSUE') THEN '1. Vấn đề thanh toán'
   WHEN cancellation_type = 'OTHER'
-    AND (
-       cancellation_note LIKE '%PTTT%'
-      OR cancellation_note LIKE '%phương thức thanh toán%'
-      OR (cancellation_note LIKE '%mã giảm giá%'AND cancellation_note NOT LIKE '%cheating%' AND cancellation_note NOT LIKE '%phát sinh nhiều đơn hàng%')
-      OR cancellation_note LIKE '%mã km%'
-      OR cancellation_note LIKE '%voucher%'
-      OR cancellation_note LIKE '%chưa áp%'
-      OR cancellation_note LIKE '%chưa nhập mã%'
-    )
+   AND ( REGEXP_CONTAINS(cn, r'pttt|httt|phương thức thanh toán|mã km|voucher|chưa áp|chưa nhập mã')
+      OR (cn LIKE '%mã giảm giá%' AND NOT REGEXP_CONTAINS(cn, r'cheating|phát sinh nhiều đơn hàng')) )
+    THEN '1. Vấn đề thanh toán'
+  WHEN cancellation_type = 'SYSTEM_INTERNAL_ERROR'
+   AND (payment_status = 'WAIT_FOR_PAYMENT' OR an LIKE '%khuyến mãi vượt quá%')
     THEN '1. Vấn đề thanh toán'
 
 
   -- 3. Gian lận / Rủi ro
-  WHEN cancellation_type IN ('CUSTOMER_CHEATING', 'CUSTOMER_CANNOT_BE_CONTACTED', 'FAIL_TO_DELIVER')
-    THEN '3. Gian lận / Rủi ro / Gom đơn'
+  WHEN cancellation_type IN ('CUSTOMER_CHEATING', 'CUSTOMER_CANNOT_BE_CONTACTED', 'FAIL_TO_DELIVER') THEN '3. Gian lận / Rủi ro / Gom đơn'
   WHEN cancellation_type = 'CUSTOMER_CANCEL_OR_OUT_OF_STOCK'
-    AND (
-      admin_note LIKE '%gom%'
-      OR admin_note LIKE '%cheating%'
-      OR admin_note LIKE '%Gom%'
-      --OR admin_note LIKE '%thuốc sỉ%'
-      --OR admin_note LIKE '%sỉ%'
-      OR admin_note LIKE '%giới hạn số lượng%'
-      OR admin_note LIKE '%nghi ngờ%'
-      OR admin_note LIKE '%Nghi ngờ%'
-      OR admin_note LIKE '%địa chỉ không rõ%'
-      OR admin_note LIKE '%4 đơn liên tiếp%'
-      OR admin_note LIKE '%gian lận%'
-    )
-    THEN '3. Gian lận / Rủi ro / Gom đơn'
+        AND REGEXP_CONTAINS(an, r'gom|cheating|giới hạn số lượng|nghi ngờ|địa chỉ không rõ|4 đơn liên tiếp|gian lận')
+            THEN '3. Gian lận / Rủi ro / Gom đơn'
 
-    WHEN cancellation_type = 'CUSTOMER_CANCEL_OR_OUT_OF_STOCK'
-    AND (
-      cancellation_note LIKE '%gom%'
-      OR cancellation_note LIKE '%cheating%'
-      OR cancellation_note LIKE '%thuốc sỉ%'
-      OR cancellation_note LIKE '%sỉ%'
-      OR cancellation_note LIKE '%giới hạn số lượng%'
-      OR cancellation_note LIKE '%nghi ngờ%'
-      OR cancellation_note LIKE '%Nghi ngờ%'
-      OR cancellation_note LIKE '%địa chỉ không rõ%'
-    )
-    THEN '3. Gian lận / Rủi ro / Gom đơn'
-    WHEN customer_phone = '0333355122'  THEN '3. Gian lận / Rủi ro / Gom đơn'
+  WHEN cancellation_type = 'CUSTOMER_CANCEL_OR_OUT_OF_STOCK'
+          AND REGEXP_CONTAINS(cn, r'gom|cheating|sỉ|giới hạn số lượng|nghi ngờ|địa chỉ không rõ')
+          THEN '3. Gian lận / Rủi ro / Gom đơn'
+  WHEN customer_phone = '0333355122'  THEN '3. Gian lận / Rủi ro / Gom đơn'
+  WHEN cancellation_type = 'OTHER'
+        AND REGEXP_CONTAINS(cn, r'cheating|nghi ngờ|không (có )?đặt hàng|ko có đặt|lấy sdt|nhân viên nhà thuốc|giao hàng không thành công|từ chối nhận')
+        THEN '3. Gian lận / Rủi ro / Gom đơn'
 
 
   -- 2. Hàng hóa / Tồn kho
-  WHEN cancellation_type IN ('CUSTOMER_CANCEL_OR_OUT_OF_STOCK', 'PHARMACY_OUT_OF_STOCK')
-    THEN '2. Hàng hóa / Tồn kho'
+  WHEN cancellation_type IN ('CUSTOMER_CANCEL_OR_OUT_OF_STOCK', 'PHARMACY_OUT_OF_STOCK')  THEN '2. Hàng hóa / Tồn kho'
   WHEN cancellation_type = 'CUSTOMER_CHANGES_MIND'
-    AND (
-      cancellation_note LIKE '%hết hàng%'
-      OR cancellation_note LIKE '%không có hàng%'
-      OR cancellation_note LIKE '%chờ nhập hàng%'
-      OR cancellation_note LIKE '%cận date%'
-    )
+    AND REGEXP_CONTAINS(cn, r'hết hàng|không có hàng|chờ nhập hàng|cận date')
     THEN '2. Hàng hóa / Tồn kho'
+    
   WHEN cancellation_type = 'OTHER'
-    AND (
-      cancellation_note LIKE '%hết hàng%'
-      OR cancellation_note LIKE '%không có hàng%'
-      OR cancellation_note LIKE '%không đủ số lượng%'
-      OR cancellation_note LIKE '%cận date%'
-      OR cancellation_note LIKE '%hết date%'
-    )
+    AND REGEXP_CONTAINS(cn, r'hết hàng|không có hàng|không đủ (số lượng|hàng|tồn)|có tồn|khan hàng|date|hạn dùng|ksđb|ksdb|toa|giá sản phẩm|hình ảnh sản phẩm|bác màu')
     THEN '2. Hàng hóa / Tồn kho'
-    WHEN cancellation_type ='CUSTOMER_CHANGES_MIND' 
-    AND (
-      admin_note LIKE '%ko đủ tồn%'
-      OR admin_note LIKE '%không có tồn%'
-      OR admin_note LIKE '%không đủ tồn%'
 
-      OR admin_note LIKE '%hết tồn kho%'
-      OR admin_note LIKE '%không còn đủ%'
-      OR admin_note LIKE '%đang thiếu hàng%'
-      OR admin_note LIKE '%không giữ hàng%'
-      -- OR admin_note LIKE '%4 đơn liên tiếp%'
-      -- OR admin_note LIKE '%gian lận%'
-    )
+    WHEN cancellation_type ='CUSTOMER_CHANGES_MIND' 
+    AND REGEXP_CONTAINS(an, r'ko đủ tồn|không có tồn|không đủ tồn|hết tồn kho|không còn đủ|đang thiếu hàng|không giữ hàng')
     THEN '2. Hàng hóa / Tồn kho'
+
   -- 4. Đặt lại
-  WHEN cancellation_type = 'CUSTOMER_ALREADY_REORDERED'
-    THEN '4. Đặt lại'
+  WHEN cancellation_type = 'CUSTOMER_ALREADY_REORDERED' THEN '4. Đặt lại'
   WHEN cancellation_type = 'OTHER'
-    AND (
-       cancellation_note LIKE '%trùng đơn%'
-      OR cancellation_note LIKE '%đặt lại%'
-      OR cancellation_note LIKE '%đặt trùng%'
-      OR cancellation_note LIKE '%để đặt thêm%'
-    )
+    AND REGEXP_CONTAINS(cn, r'trùng|đặt lại|đoặt lại|đặt thêm|đơn mới|tạo đơn hàng khác|đã tự đặt')
     THEN '4. Đặt lại'
-  WHEN cancellation_type = 'CUSTOMER_CHANGES_MIND'
-    AND (
-      cancellation_note LIKE '%đặt lại%'
-      OR cancellation_note LIKE '%đơn mới%'
-    )
-    THEN '4. Đặt lại'
+  WHEN cancellation_type = 'CUSTOMER_CHANGES_MIND' AND REGEXP_CONTAINS(cn, r'đặt lại|đơn mới') THEN '4. Đặt lại'
 
   -- 5. Cập nhật thông tin đơn
-  WHEN cancellation_type IN ('UPDATE_ITEM_INFO', 'UPDATE_PHONE_OR_ADDRESS')
-    THEN '5. Cập nhật thông tin đơn'
+  
+ WHEN cancellation_type IN ('UPDATE_ITEM_INFO','UPDATE_PHONE_OR_ADDRESS') THEN '5. Cập nhật thông tin đơn'
   WHEN cancellation_type = 'OTHER'
-    AND (
-      cancellation_note LIKE '%địa chỉ%'
-      OR cancellation_note LIKE '%SĐT%'
-      OR cancellation_note LIKE '%số điện thoại%'
-      OR cancellation_note LIKE '%thay đổi sản phẩm%'
-    )
+   AND REGEXP_CONTAINS(cn, r'địa chỉ|sđt|số điện thoại|thay đổi sản phẩm|thêm sản phẩm|thêm sp|số lượng')
     THEN '5. Cập nhật thông tin đơn'
-  WHEN cancellation_type = 'CUSTOMER_CHANGES_MIND'
-    AND cancellation_note LIKE '%địa chỉ%'
-    THEN '5. Cập nhật thông tin đơn'
+  WHEN cancellation_type = 'CUSTOMER_CHANGES_MIND' AND cn LIKE '%địa chỉ%' THEN '5. Cập nhật thông tin đơn'
+
 
   -- 6. Khách đổi ý
-  WHEN cancellation_type IN ('CUSTOMER_CHANGES_MIND', 'CUSTOMER_ORDER_BY_MISTAKE', 'NOT_NEEDED')
-    THEN '6. Khách đổi ý'
+  WHEN cancellation_type IN ('CUSTOMER_CHANGES_MIND','CUSTOMER_ORDER_BY_MISTAKE','NOT_NEEDED') THEN '6. Khách đổi ý'
+  WHEN cancellation_type = 'SYSTEM_INTERNAL_ERROR' AND cn LIKE '%trên sàn%' THEN '6. Khách đổi ý'
   WHEN cancellation_type = 'OTHER'
-    AND (
-      cancellation_note LIKE '%không còn nhu cầu%'
-      OR cancellation_note LIKE '%đổi ý%'
-      OR cancellation_note LIKE '%không chờ%'
-      OR cancellation_note LIKE '%cần gấp%'
-    )
+   AND REGEXP_CONTAINS(cn, r'nhu cầu|đổi ý|không chờ|cần gấp|cần ghấp|cần hàng gấp|tiện chờ|(ko|không) đ[ợơ]i|giao lâu|giao trễ|mua (hàng )?(ở|chỗ) (ngoài|khác)|đã mua|ghé ch|không cần sử dụng|không có ở nhà|di chuyển|đi xa|đóng cửa|yêu cầu|nhờ h|h(ủy|uỷ)')
     THEN '6. Khách đổi ý'
 
 --   -- 7. Lỗi hệ thống
@@ -291,3 +229,4 @@ END AS cancel_group
 FROM map_deliver o
 LEFT JOIN location m ON o.district_code = m.district_code AND o.province_code = m.province_code
 WHERE order_code NOT IN (SELECT DISTINCT order_code FROM map_deliver WHERE  sender_name IN ( 'Cửa hàng Tech Test 1'))
+
