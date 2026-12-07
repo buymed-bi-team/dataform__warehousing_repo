@@ -1,0 +1,47 @@
+
+config {
+  type: "view",
+  schema: "platinum_buymed_vn",
+  name: "innovation_prd_demand_forecast_monitoring",
+  description : `
+  PIC: long.nguyen
+  Partition by: created date
+  `,
+  tags:["platinum","innovation_prd_demand_forecast"]
+}
+
+WITH silver AS (
+  SELECT
+    `key`, `mg_id`, `date`, `sku_fc_code`, `gmv`, `demand_quantity`, `predict_quantity`, `sales_price_freq`, `product_id`, `voucher_code`, `min_competitor_price`, `purchase_price`, `cluster`, `scaled_sales_price_freq`, `scaled_gap_price_competitor`, `scaled_gap_price_purchase`, `predict_gmv`, `fc_code`, `product_fc_code`, `product_name`, `synced_at`, `extra_props`, `action`, `ingest_time`,
+    DATE(DATETIME(silver_buymed_vn.MONGOID_TIMESTAMP(mg_id), 'Asia/Ho_Chi_Minh'))
+      AS created_date,
+    CAST(NULL AS DATETIME) AS platinum_refresh
+  FROM silver_buymed_vn.innovation_prd_demand_forecast_monitoring
+  WHERE ingest_time >= CURRENT_TIMESTAMP() - INTERVAL 1 DAY
+  QUALIFY ROW_NUMBER() OVER (_window) = 1
+  WINDOW _window AS (
+    PARTITION BY mg_id
+    ORDER BY synced_at DESC,
+      IF(action='d',3, IF(action='u',2,1)) DESC
+  )
+),
+
+platinum AS (
+  SELECT
+    `key`, `mg_id`, `date`, `sku_fc_code`, `gmv`, `demand_quantity`, `predict_quantity`, `sales_price_freq`, `product_id`, `voucher_code`, `min_competitor_price`, `purchase_price`, `cluster`, `scaled_sales_price_freq`, `scaled_gap_price_competitor`, `scaled_gap_price_purchase`, `predict_gmv`, `fc_code`, `product_fc_code`, `product_name`, `synced_at`, `extra_props`, `action`, `ingest_time`,
+    created_date,
+    platinum_refresh
+  FROM ${ref(`platinum_buymed_vn__stg`, `innovation_prd_demand_forecast_monitoring`)}
+)
+
+SELECT p.*
+FROM platinum p
+LEFT JOIN silver s
+  ON p.mg_id = s.mg_id
+WHERE s.mg_id IS NULL
+
+UNION ALL
+
+SELECT s.*
+FROM silver s
+WHERE action <> "d"
