@@ -29,27 +29,27 @@ WITH base_data AS (
           ' ,'
       )                                                                               AS tag_list
     , t.unit
-    , t.unit_code
-    , t.price
+    , t.price -- giá sau deal
     , t.quantity
-    , JSON_value(t.extra_props, '$.reserved_quantity')                              AS reserved_quantity
+    , CAST(JSON_value(t.extra_props, '$.reserved_quantity') AS INT64)                              AS reserved_quantity
     , t.order_id
     , t.order_code
-    , t.total_price
+    , t.total_price -- sau deal, trước voucher 
+    , CAST(JSON_value(t.extra_props, '$.total_discount') AS INT64)                                  AS total_discount -- tổng tiền voucher
     , DATETIME_ADD(t.created_time, INTERVAL 7 HOUR)                                   AS created_time
     , DATE(DATETIME_ADD(t.created_time, INTERVAL 7 HOUR))                             AS created_date
-    , t.action
-    , DATETIME_ADD(t.last_updated_time, INTERVAL 7 HOUR)                              AS last_updated_time
-    , DATETIME_ADD(t.platinum_refresh, INTERVAL 7 HOUR)                               AS platinum_refresh
+
   FROM ${source.platinum}.circa_online_prd_order_order_item t
 )
 , final AS (
 SELECT
     a.* 
+  , a.price - COALESCE (SAFE_DIVIDE(total_discount, reserved_quantity),0) as price_af_voucher
   ,a.quantity * cv.convert_rate AS base_quantity
   ,cv.is_base_unit base_unit
   ,CASE WHEN tag_list like '%deal_1000%' AND price = 1000 THEN TRUE ELSE FALSE END                   AS is_deal1k 
-  ,origin_price - price                                                                              AS discount_amount
+  ,origin_price - price                                                                              AS discount_deal
+  ,SAFE_DIVIDE(total_discount, reserved_quantity)                                                   AS discount_voucher
   ,d.deal_code
   ,d.deal_name
   ,d.campaign_code

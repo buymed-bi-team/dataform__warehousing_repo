@@ -16,7 +16,8 @@ WITH filtered_data AS (
         a.created_date AS created_date
   FROM ${ref("fact_potential_sort")} a
   WHERE a.created_date >= date_sub(current_date('+7'),interval 30 day)
-  and a.created_date < CURRENT_DATE('+7')
+    and a.created_date < CURRENT_DATE('+7')
+    AND NOT REGEXP_CONTAINS(a.tag_code, r'\"PRE_ORDER\"')
   )
 
 SELECT
