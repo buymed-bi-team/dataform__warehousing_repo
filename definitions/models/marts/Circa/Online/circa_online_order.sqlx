@@ -18,9 +18,9 @@ WITH delivery_time AS (
     SELECT DISTINCT order_code
                     ,DATETIME_ADD(created_time, INTERVAL 7 HOUR) AS last_status_time
     FROM ${source.platinum}.circa_online_prd_order_order_event
-    -- WHERE order_code = 'DH000938'
     QUALIFY ROW_NUMBER() OVER (PARTITION BY order_code ORDER BY created_time DESC) = 1
 )
+
 , online_order AS (
 SELECT TIMESTAMP_ADD(CURRENT_TIMESTAMP(), INTERVAL 7 HOUR)                           AS transformed_at
       ,o.order_code
@@ -106,7 +106,6 @@ LEFT JOIN (
     SELECT DISTINCT code, reference_order_in_platform, pos_id
     FROM buymed_circa_v2.order_order 
     WHERE channel = 'O2O' 
-         -- AND status IN ('COMPLETED', 'COMPLETE_SHIPPING','AWAITING_SHIPMENT','SHIPPING','FAILED_SHIPMENT','PICKING')
    QUALIFY ROW_NUMBER() OVER (PARTITION BY reference_order_in_platform ORDER BY code DESC) = 1
     ) i ON o.order_code = i.reference_order_in_platform
 LEFT JOIN delivery_time l ON l.order_code = o.order_code
@@ -136,7 +135,8 @@ LEFT JOIN (SELECT * FROM ${source.platinum}.circa_online_prd_order_sale_order
         ) s ON o.order_code = s.order_code 
 GROUP BY ALL
 --WHERE sender_name <> 'Cửa hàng Tech Test 1'
-), location as (
+)
+, location as (
      SELECT distinct district_code
                    , district_name
                    , province_code
@@ -219,10 +219,6 @@ SELECT o.* except(delivery_tags, an, cn)
   WHEN cancellation_type = 'OTHER'
    AND REGEXP_CONTAINS(cn, r'nhu cầu|đổi ý|không chờ|cần gấp|cần ghấp|cần hàng gấp|tiện chờ|(ko|không) đ[ợơ]i|giao lâu|giao trễ|mua (hàng )?(ở|chỗ) (ngoài|khác)|đã mua|ghé ch|không cần sử dụng|không có ở nhà|di chuyển|đi xa|đóng cửa|yêu cầu|nhờ h|h(ủy|uỷ)')
     THEN '6. Khách đổi ý'
-
---   -- 7. Lỗi hệ thống
---   WHEN cancellation_type = 'SYSTEM_INTERNAL_ERROR'
---     THEN '7. Lỗi hệ thống'
 
   ELSE '7. Chưa phân loại'
 END AS cancel_group
