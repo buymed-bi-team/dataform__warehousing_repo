@@ -1,0 +1,48 @@
+config {
+    type: "view",
+    description: 
+        `PIC: nguyen.tran; 
+        `,
+    schema: "buymed_tech",
+    tags: ["TECH_DEV"],
+
+}
+
+WITH base AS (
+    SELECT
+        a.date
+        , a.customer_id
+        , a.customer_product
+    FROM ${ref("gold_buymed_vn2", "fact_new_product_by_customer")} AS a
+        LEFT JOIN ${ref("gold_buymed_vn2", "dim_customer")} AS b ON a.customer_id = b.customer_id
+    WHERE COALESCE(b.customer_tag_sub_group, '') <> 'CIRCA_COS'
+)
+, daily AS (
+    SELECT
+        date
+        , COUNT(customer_product) AS product_customer_count
+        , COUNT(DISTINCT customer_id) AS customer_count
+    FROM base
+    GROUP BY date
+)
+, first_seen AS (
+    SELECT
+        first_date AS date
+        , COUNT(*) AS new_customer_count
+    FROM (
+        SELECT customer_id, MIN(date) AS first_date
+        FROM base
+        GROUP BY customer_id
+    ) t
+    GROUP BY first_date
+)
+SELECT
+    d.date
+    , d.product_customer_count
+    , d.customer_count
+    , SUM(d.product_customer_count) OVER (ORDER BY d.date ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS product_customer_count_running
+    , SUM(COALESCE(f.new_customer_count, 0)) OVER (ORDER BY d.date ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS customer_count_running
+FROM daily AS d
+    LEFT JOIN first_seen AS f ON d.date = f.date
+ORDER BY d.date
+
