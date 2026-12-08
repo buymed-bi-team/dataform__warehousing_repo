@@ -10,7 +10,8 @@ config {
     }
     
     ,bigquery: {
-        partitionBy: "DATE_TRUNC(created_date,month)"
+        partitionBy: "completed_date",
+        clusterBy: ["client_id", "pos_code","channel","product_id"]
     }
 }
 
