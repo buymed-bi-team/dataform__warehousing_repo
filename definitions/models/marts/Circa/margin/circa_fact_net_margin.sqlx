@@ -106,13 +106,14 @@ SELECT
   dim_product.product_name,
   dim_product.brand,
   IF(LOWER(dim_product.brand_type) IN (
-    'brand_generic',
-    'generic',
     'established_brandname',
     'emerging_brandname',
-    'highmargin_tier1',
-    'highmargin_tier2',
-    'highmargin_tier3'
+    'brand_generic',
+    'generic',
+    'highmargin_a1',
+    'highmargin_s1',
+    'highmargin_a2',
+    'highmargin_s2'
   ), dim_product.brand_type,
   NULL) AS brand_type,
   dim_product.product_category,
