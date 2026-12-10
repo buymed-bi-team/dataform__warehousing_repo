@@ -9,16 +9,17 @@ config {
     }
 }
 
-SELECT prg.name as program_name,
-prg.start_date,
-prg.end_date,
-created_by_name,
-prd.product_id, 
-prd.product_name,
-unit_name,
-base_unit_name,
-convert_rate,
-prd.reward_value,
+SELECT 
+    prg.name as program_name,
+    prg.start_date,
+    prg.end_date,
+    created_by_name,
+    prd.product_id, 
+    prd.product_name,
+    unit_name,
+    base_unit_name,
+    convert_rate,
+    prd.reward_value,
 FROM buymed_circa_v2.collab_cms_result r
 LEFT JOIN buymed_circa_v2.collab_cms_program prg
 on r.program_id = prg.id and r.client_id = prg.client_id
