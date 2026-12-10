@@ -1,6 +1,7 @@
 const model = new main.PlatinumModel(
     "circa_online_prd_consumer_business_asset", {
         target_schema: "platinum_buymed_vn__stg",
+        disabled: true
         has_lastUpdatedTime: true,
         has_createdTime: true,
         bigquery: {
