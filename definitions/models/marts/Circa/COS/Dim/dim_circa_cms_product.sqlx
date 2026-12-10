@@ -1,0 +1,28 @@
+config {
+    type: "table",
+    description: `PIC: ha.lekim; 
+                  model_type: Table ;`,
+    tags: ["custom_1h_past10_office"],
+    name: "dim_circa_cms_product",
+    bigquery: {
+        partitionBy: "created_date"
+    }
+}
+
+SELECT 
+    prg.name as program_name,
+    prg.start_date,
+    prg.end_date,
+    created_by_name,
+    prd.product_id, 
+    prd.product_name,
+    unit_name,
+    base_unit_name,
+    convert_rate,
+    prd.reward_value,
+    prg.created_date
+FROM buymed_circa_v2.collab_cms_result r
+LEFT JOIN buymed_circa_v2.collab_cms_program prg
+on r.program_id = prg.id and r.client_id = prg.client_id
+LEFT JOIN buymed_circa_v2.collab_cms_product prd 
+on r.product_id = prd.product_id and r.client_id = prd.client_id and r.program_id = prd.program_id
