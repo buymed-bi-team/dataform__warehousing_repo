@@ -1,6 +1,6 @@
 
 config {
-    type: "table",
+    type: "incremental",
     description: `Circa OS Transaction order item detail 
                   PIC: huyen.ngo; 
                   model_type: Table ;
@@ -15,6 +15,19 @@ config {
     }
 }
 
+
+js {
+    const start_date =
+        ` DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY)`
+    const end_date = ` CURRENT_DATE() `
+}
+
+pre_operations {
+  ${when(incremental(),
+    `DELETE FROM ${self()} WHERE created_date >= ${start_date}`)}
+}
+
+
         SELECT
               created_date
             , order_id
@@ -24,6 +37,7 @@ config {
             , SUM(outbound_quantity * 	rebate_without_reserve ) / NULLIF(SUM(outbound_quantity), 0) AS unit_cost_price
         FROM gold_buymed_vn2.fact_order_item_margin_internal_outbound
         WHERE created_date >= '2024-10-01'
+              AND created_date >= ${when(incremental(), start_date, `'2024-09-01'`)}
             -- and order_id = 37245644
         GROUP BY ALL
         UNION ALL
@@ -37,4 +51,5 @@ config {
         FROM gold_buymed_vn2.fact_order_item_margin_seller_for_circa AS a
         WHERE 1=1 
             AND a.created_date >= '2024-10-01'
+            AND created_date >= ${when(incremental(), start_date, `'2024-09-01'`)}
         GROUP BY ALL

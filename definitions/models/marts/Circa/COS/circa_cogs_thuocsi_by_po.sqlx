@@ -1,5 +1,5 @@
 config {
-    type: "table",
+    type: "incremental",
     description: `circa_cogs_thuocsi_by_po
                   PIC: huyen.ngo; 
                   model_type: Table ;
@@ -13,6 +13,18 @@ config {
     bigquery: {
         partitionBy: "created_date"
     }
+}
+
+
+js {
+    const start_date =
+        ` DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY)`
+    const end_date = ` CURRENT_DATE() `
+}
+
+pre_operations {
+  ${when(incremental(),
+    `DELETE FROM ${self()} WHERE created_date >= ${start_date}`)}
 }
 
 WITH t AS (
@@ -33,6 +45,8 @@ WITH t AS (
    --   AND o.client_id = 1
       AND o.po_status NOT IN ('SEPERATED','PENDING','WAIT_FOR_ORDER','CANCELED')
       AND i.unit_price <> 0
+      AND DATE(i.created_at) >= ${when(incremental(), start_date, `'2024-09-01'`)}
+      AND DATE(o.created_at) >= ${when(incremental(), start_date, `'2024-09-01'`)}
     GROUP BY ALL
 ),
 
@@ -42,6 +56,7 @@ p AS (
         ,product_id
         ,AVG(unit_cost_price) AS avg_unit_cost_price
     FROM `gold_buymed_vn2.circa_cogs_thuocsi`
+    
     GROUP BY ALL
 ),
 
