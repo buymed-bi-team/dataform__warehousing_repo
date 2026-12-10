@@ -137,7 +137,8 @@ WITH base_data AS (
                                         AND o.client_id = al.client_id
                                         AND o.code = ref_number
     LEFT JOIN ${source.circa_os}.inventory_location_detail ld ON al.location_detail_id = ld.id AND o.client_id = ld.client_id
-    LEFT JOIN ${source.circa_os}.order_purchase_order po ON ld.doc_code = po.code AND o.client_id = po.client_id
+    LEFT JOIN ${source.circa_os}.order_purchase_order po ON ld.doc_code =
+     po.code AND o.client_id = po.client_id
     LEFT JOIN ${source.circa_os}.entity_owner eo ON po.owner_id = eo.id AND eo.client_id = o.client_id
     LEFT JOIN ${source.circa_os}.entity_entity e ON o.created_by = e.id AND o.client_id = e.client_id
     LEFT JOIN (
@@ -186,6 +187,7 @@ GROUP BY ALL
         ,SUM(rt.quantity) AS rt_quantity
         ,SUM(rt.base_quantity) AS rt_base_quantity
     FROM ${source.ref}.cos_return_completed_detail rt
+    ${when(incremental(), `WHERE rt.created_at >= TIMESTAMP(DATE_SUB(${start_date}, INTERVAL 1 DAY))`)}
     GROUP BY ALL
 )
 
@@ -203,15 +205,15 @@ GROUP BY ALL
         AND o.sku_code = rd.sku_code
 )
 ,put_item AS (
-
+    -- 1 row per (GR, product): join by product instead of item id (same result, less bytes)
     SELECT
          pt.goods_receipt_id
-        ,pti.ref_id AS gr_item_id
-        ,pt.created_at
+        ,pti.product_id
+        ,MIN(pt.created_at) AS first_put_at
     FROM ${source.circa_os}.inventory_put_ticket pt
-    JOIN ${source.circa_os}.inventory_put_ticket_item pti
-         ON pti.put_ticket_id = pt.id
+    LEFT JOIN ${source.circa_os}.inventory_put_ticket_item pti ON pti.put_ticket_id = pt.id
     WHERE pt.status = 'COMPLETED'
+    GROUP BY ALL
 )
 
 ,po_import_date AS (
@@ -219,14 +221,17 @@ GROUP BY ALL
          po.code AS po_code
         ,gri.product_id
         ,po.client_id
-        ,MIN(DATETIME(pu.created_at, 'Asia/Ho_Chi_Minh')) AS first_put_at
+        ,MIN(DATETIME(pu.first_put_at, 'Asia/Ho_Chi_Minh')) AS first_put_at
         ,MIN(DATETIME(COALESCE(gr.completed_at, gr.created_at), 'Asia/Ho_Chi_Minh')) AS first_gr_at
     FROM ${source.circa_os}.order_purchase_order po
     JOIN ${source.circa_os}.order_goods_receipt gr ON gr.purchase_order_id = po.id AND gr.client_id = po.client_id
-    JOIN ${source.circa_os}.order_goods_receipt_item gri ON gri.goods_receipt_id = gr.id
-    LEFT JOIN put_item pu ON pu.goods_receipt_id = gr.id AND pu.gr_item_id = gri.id
+    JOIN (
+        SELECT DISTINCT goods_receipt_id, product_id
+        FROM ${source.circa_os}.order_goods_receipt_item
+        WHERE received_quantity <> 0
+    ) gri ON gri.goods_receipt_id = gr.id
+    LEFT JOIN put_item pu ON pu.goods_receipt_id = gr.id AND pu.product_id = gri.product_id
     WHERE gr.status <> 'CANCELED'
-      AND gri.received_quantity <> 0
     GROUP BY ALL
 )
 
@@ -298,9 +303,17 @@ SELECT DISTINCT
     ,DATE(COALESCE(pid.first_put_at, pid.first_gr_at))      AS stock_date
     , fo.pos_code 
 FROM final i
-LEFT JOIN ${ref('cos_fact_order')} fo ON i.order_id = fo.order_id
+LEFT JOIN (
+    SELECT order_id, created_date, order_code, created_at, pos_code
+    FROM ${ref('cos_fact_order')}
+    ${when(incremental(), `WHERE created_at >= DATETIME(DATE_SUB(${start_date}, INTERVAL 60 DAY)) OR created_at IS NULL`)}
+) fo ON i.order_id = fo.order_id
 LEFT JOIN ${ref('circa_dim_retail_unit')} cv  ON cv.product_id = i.product_id AND cv.convert_unit = i.unit
-LEFT JOIN ${source.circa_os}.order_order_apply_combo c ON i.order_apply_combo_id = c.id
+LEFT JOIN (
+    SELECT id, product_id, quantity, combo_price, discount_amount
+    FROM ${source.circa_os}.order_order_apply_combo
+    ${when(incremental(), `WHERE created_date >= DATE_SUB(${start_date}, INTERVAL 1 DAY)`)}
+) c ON i.order_apply_combo_id = c.id
 LEFT JOIN ${ref('circa_dim_master_product')} p ON c.product_id = p.product_id 
 LEFT JOIN po_import_date pid ON pid.po_code    = i.po_code
                                                             AND pid.product_id = i.product_id
