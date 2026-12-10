@@ -6,12 +6,13 @@ const model = new main.PlatinumModel(
         // customAssertionsSchema : `dataform_playground_assertions`,
         // source_schema = source.silver,
         // description = ``,
+        disabled: true,
 
         has_lastUpdatedTime : true,
         has_createdTime : true,
         bigquery: {
             partitionBy: "created_date"
-        }
+        },
     }
 );
 model.createIncremental(
