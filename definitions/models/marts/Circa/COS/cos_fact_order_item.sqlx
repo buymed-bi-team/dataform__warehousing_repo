@@ -125,7 +125,6 @@ WITH base_data AS (
         END AS campaign_name
         ,o.client_id
         ,gift_code
-        ,tag_list
         ,oi.id AS item_id
 
     FROM ${source.circa_os}.order_order o
@@ -205,7 +204,7 @@ GROUP BY ALL
         AND o.sku_code = rd.sku_code
 )
 ,put_item AS (
-    -- 1 row per (GR, product): join by product instead of item id (same result, less bytes)
+
     SELECT
          pt.goods_receipt_id
         ,pti.product_id
@@ -247,7 +246,8 @@ SELECT DISTINCT
     )
     ,CASE
         WHEN i.order_apply_combo_id IS NOT NULL
-         AND i.order_apply_combo_id <> ''
+         AND i.order_apply_combo_id <> '' 
+         AND c.discount_amount > 0 
         THEN ROUND(
             SAFE_DIVIDE(
                 c.combo_price
@@ -260,11 +260,16 @@ SELECT DISTINCT
                 ,i.quantity
             )
         )
+         WHEN i.order_apply_combo_id IS NOT NULL
+         AND i.order_apply_combo_id <> ''
+         AND c.discount_amount = 0 
+         THEN i.system_price
         ELSE unit_price_before_discount
     END AS unit_price_before_discount
     ,CASE
         WHEN i.order_apply_combo_id IS NOT NULL
          AND i.order_apply_combo_id <> ''
+         AND c.discount_amount > 0 
         THEN ROUND(
             SAFE_DIVIDE(
                 c.discount_amount
@@ -277,11 +282,16 @@ SELECT DISTINCT
                 ,i.quantity
             )
         )
+        WHEN i.order_apply_combo_id IS NOT NULL
+         AND i.order_apply_combo_id <> ''
+         AND c.discount_amount = 0 
+         THEN i.system_price - i.unit_price
         ELSE i.discount_amount
     END AS discount_amount
     ,CASE
         WHEN i.order_apply_combo_id IS NOT NULL
          AND i.order_apply_combo_id <> ''
+         AND c.discount_amount > 0 
         THEN ROUND(
             SAFE_DIVIDE(
                 (c.combo_price - c.discount_amount)
@@ -294,6 +304,7 @@ SELECT DISTINCT
                 ,i.quantity
             )
         )
+      
         ELSE unit_price
     END AS unit_price
     ,base_unit_cost_price * cv.convert_rate AS unit_cost_price
