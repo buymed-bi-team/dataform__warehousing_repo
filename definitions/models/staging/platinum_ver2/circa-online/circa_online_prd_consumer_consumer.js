@@ -1,14 +1,18 @@
 
 const model = new main.PlatinumModel(
     "circa_online_prd_consumer_consumer",
+
     {
         target_schema : "platinum_buymed_vn__stg",
+        disabled: true,
         has_lastUpdatedTime : true,
         has_createdTime : true,
         bigquery: {
             partitionBy: "created_date"
         }
-    }
+
+    },
+    
 );
 
 model.createIncremental(
