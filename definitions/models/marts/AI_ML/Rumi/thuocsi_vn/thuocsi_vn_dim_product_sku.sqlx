@@ -118,7 +118,7 @@ WITH
 
 SELECT
     DATE(s.sku_created_at) AS sku_created_date
-    , DATE(s.sku_approved_at) AS sku_created_date
+    , DATE(s.sku_approved_at) AS sku_approved_date
     , DATE(p.product_created_at) AS product_created_date
     , s.product_id
     , s.product_name
@@ -180,6 +180,7 @@ SELECT
     , p.chronic
     , p.essential
     , p.product_status
+    , p.is_ingredient_special
     , COALESCE(tp.top500, 'OTHER') AS product_fc_top
     , LEAST(s.max_quantity_per_order, IF(s.is_active_limit, s.quantity_per_day, 1000000), inv.available_quantity - COALESCE(inv.pending_confirm_quantity,0)) AS max_quantity_per_order
 FROM ${ref('gold_buymed_vn2', 'dim_sku_sales_region_full')} AS s
