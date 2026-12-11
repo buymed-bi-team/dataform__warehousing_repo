@@ -13,9 +13,10 @@ SELECT
     , customer_id
     , search_content
     , search_status
-    , b.sku_key_fc_code
+    , b.sku_key_fc_code AS sku_key
 FROM ${ref("gold_buymed_vn2", "fact_user_event_tracking")} AS a
     LEFT JOIN ${ref("gold_buymed_vn2", "dim_sku_sales_region_current")} AS b ON a.sku_fc_code = b.sku_key_sales_region_code
 WHERE 1=1
     AND DATE(created_time) >= CURRENT_DATE("+7") - INTERVAL 14 DAY
-    AND event IN ("SEARCH", "ADD_TO_CART", "CHECKOUT")
+    AND event IN ("SEARCH", "ADD_TO_CART", "CHECKOUT", "SKU_IMPRESSION", "SKU_DETAIL_VIEW")
+    AND session IS NOT NULL 
