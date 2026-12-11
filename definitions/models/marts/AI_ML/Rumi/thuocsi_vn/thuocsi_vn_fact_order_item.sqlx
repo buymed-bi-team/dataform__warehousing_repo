@@ -171,6 +171,8 @@ WITH
             , CONCAT(sku.product_id, "_", sku.seller_code, "_", o.warehouse_code) AS sku_key
             , a.price AS unit_price
             , a.quantity AS ordered_quantity
+            , a.outbound_quantity 
+            , a.returned_quantity
             , a.total_price
             , a.price * a.outbound_quantity AS total_outbound
             , s.seller_class
@@ -209,6 +211,8 @@ WITH
             , CONCAT(a.product_id, "_", a.seller_code, "_", o.warehouse_code) AS sku_key
             , a.price
             , a.quantity AS ordered_quantity
+            , a.quantity
+            , NULL
             , a.total_amount
             , LEAST(COALESCE(SAFE_CAST(JSON_VALUE(a.extra_props, "$.completed_quantity")  AS INT64), quantity), quantity) * price AS total_outbound
             , "INTERNAL" AS seller_class
