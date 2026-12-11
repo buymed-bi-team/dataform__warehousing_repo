@@ -13,17 +13,15 @@ SELECT
     prg.name as program_name,
     prg.start_date,
     prg.end_date,
-    created_by_name,
+    prg.created_by_name,
     prd.product_id, 
     prd.product_name,
     prd.unit_match,
-    unit_name,
-    base_unit_name,
-    convert_rate,
+    prd.unit_name,
+    prd.base_unit_name,
+    prd.convert_rate,
     prd.reward_value,
     prg.created_date
-FROM buymed_circa_v2.collab_cms_result r
-LEFT JOIN buymed_circa_v2.collab_cms_program prg
-on r.program_id = prg.id and r.client_id = prg.client_id
+FROM buymed_circa_v2.collab_cms_program prg
 LEFT JOIN buymed_circa_v2.collab_cms_product prd 
-on r.product_id = prd.product_id and r.client_id = prd.client_id and r.program_id = prd.program_id
+on  prg.client_id = prd.client_id and prg.id = prd.program_id
