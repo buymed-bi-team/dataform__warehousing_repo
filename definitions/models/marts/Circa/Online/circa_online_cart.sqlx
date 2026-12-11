@@ -24,9 +24,11 @@ SELECT DISTINCT
          ,i.product_id
          ,i.quantity
          ,i.unit
+         ,v.convert_rate
          ,i.price AS unit_price
          ,DATE(DATETIME_ADD(i.created_time, INTERVAL 7 HOUR)) AS date_add_item
          ,DATETIME_ADD(i.created_time, INTERVAL 7 HOUR) AS time_add_item
 FROM ${source.platinum}.circa_online_prd_order_cart o 
 LEFT JOIN ${source.platinum}.circa_online_prd_order_cart_item i ON o.cart_id = i.cart_id
 LEFT JOIN ${source.platinum}.circa_online_prd_consumer_customer e ON o.customer_id = e.customer_id
+LEFT JOIN gold_buymed_vn2.circa_dim_retail_unit v ON i.product_id  = v.product_id AND LOWER(i.unit) = LOWER(v.convert_unit)
