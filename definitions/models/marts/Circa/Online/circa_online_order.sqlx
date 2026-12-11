@@ -157,6 +157,13 @@ SELECT o.* except(delivery_tags, an, cn)
        ,m.province_name
        ,CASE
   WHEN  o2o_status <>  'CANCELED' THEN NULL
+  -- 0. Ecom (TikTok / Tiki): tách riêng 
+  WHEN (sales_channel = 'TIKTOK_VIVITA' OR checkout_source = 'ecom_tiki') AND cn LIKE '%vivita%'
+    THEN '0. Chuyển xử lý (không tính hủy)'
+  WHEN (sales_channel = 'TIKTOK_VIVITA' OR checkout_source = 'ecom_tiki') AND cn LIKE 'auto: tiktok%' AND cn LIKE '%không giao kiện%'
+    THEN '8. Vận hành / Không bàn giao vận chuyển'
+  WHEN (sales_channel = 'TIKTOK_VIVITA' OR checkout_source = 'ecom_tiki') AND (cn LIKE 'auto: tiktok%' OR cn LIKE '%trên sàn%')
+    THEN '6. Khách đổi ý'
   -- 1. Thanh toán
   WHEN cancellation_type IN ('PAYMENT_EXPIRED','UPDATE_PAYMENT_METHOD','VOUCHER_ISSUE') THEN '1. Vấn đề thanh toán'
   WHEN cancellation_type = 'OTHER'
