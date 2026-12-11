@@ -17,6 +17,7 @@ disabled: true,
 model.createIncremental(
     ["platinum_0h00","platinum_12h00", "platinum_staging", "accounting_prd_invoice_log"],
     {
+        disabled: true,
         has_src_created_date : false,
         ingestCutOffInterval : "INTERVAL 1 MONTH"
     }
@@ -24,6 +25,7 @@ model.createIncremental(
 model.assertUnique(
     ["platinum_0h00","platinum_12h00", "platinum_unique_assertion", "accounting_prd_invoice_log"],
     {
+        disabled: true,
         intervalCheckpoint : `INTERVAL 1 YEAR`,
         maxRetry: 2
     }
@@ -31,6 +33,7 @@ model.assertUnique(
 model.createMismatchAssertionView(
     ["platinum_staging_assertion_view", "accounting_prd_invoice_log"],
     {
+        disabled: true,
         intervalCheckpoint: `INTERVAL 2 DAY`,
         maxRetry: 2,
         dependencies : [{schema:"platinum_buymed_vn",name:"accounting_prd_invoice_log_hilo_factory_medx_client"}]
@@ -39,6 +42,7 @@ model.createMismatchAssertionView(
 model.assertMismatch(
     ["platinum_0h00","platinum_12h00", "platinum_staging_assertion", "accounting_prd_invoice_log"],
     {
+        disabled: true,
         intervalCheckpoint: `INTERVAL 2 DAY`,
         maxRetry: 2,
         
