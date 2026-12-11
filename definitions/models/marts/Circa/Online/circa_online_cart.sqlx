@@ -23,6 +23,7 @@ SELECT DISTINCT
          ,DATE(DATETIME_ADD(o.last_updated_time, INTERVAL 7 HOUR)) AS cart_last_updated
          ,i.product_id
          ,i.quantity
+         ,i.quantity * COALESCE(v.convert_rate,1) AS base_quantity
          ,i.unit
          ,v.convert_rate
          ,i.price AS unit_price
