@@ -41,4 +41,4 @@ LEFT JOIN ${source.circa_os}.entity_distributor d on o.distributor_id = d.id AND
 LEFT JOIN ${ref("gold_buymed_vn2", "circa_pos_profile")} p ON o.pos_id = p.id 
 LEFT JOIN base_unit b ON o.product_id = b.product_id 
 WHERE p.id IS NOT NULL
-       AND p.actual_status <> 'Inactive' 
+       AND p.actual_status NOT IN ('Inactive', 'Pending') 
