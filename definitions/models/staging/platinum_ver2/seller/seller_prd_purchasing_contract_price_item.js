@@ -17,6 +17,7 @@ const model = new main.PlatinumModel(
 model.createIncremental(
     ["platinum_0h00","platinum_12h00", "platinum_staging", "seller_prd_purchasing"],
     {
+        disabled: true,
         has_src_created_date : false,
         ingestCutOffInterval : "INTERVAL 1 MONTH"
     }
@@ -24,6 +25,7 @@ model.createIncremental(
 model.assertUnique(
     ["platinum_0h00","platinum_12h00", "platinum_unique_assertion", "seller_prd_purchasing"],
     {
+        disabled: true,
         intervalCheckpoint : `INTERVAL 1 YEAR`,
         maxRetry: 2,
         dependencies: [{schema:"platinum_buymed_vn",name:"seller_prd_purchasing_contract_price_item"}]
@@ -32,6 +34,7 @@ model.assertUnique(
 model.createMismatchAssertionView(
     ["platinum_staging_assertion_view", "seller_prd_purchasing"],
     {
+        disabled: true,
         intervalCheckpoint: `INTERVAL 2 DAY`,
         maxRetry: 2,
         // dependencies : [model.dependencies.assertUnique]
@@ -40,6 +43,7 @@ model.createMismatchAssertionView(
 model.assertMismatch(
     ["platinum_0h00","platinum_12h00", "platinum_staging_assertion", "seller_prd_purchasing"],
     {
+        disabled: true,
         intervalCheckpoint: `INTERVAL 2 DAY`,
         maxRetry: 2,
         

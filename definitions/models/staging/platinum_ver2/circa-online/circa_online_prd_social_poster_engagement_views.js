@@ -17,6 +17,7 @@ const model = new main.PlatinumModel(
 model.createIncremental(
     ["platinum_0h00","platinum_12h00", "platinum_staging", "circa_online_prd_social_poster"],
     {
+        disabled: true,
         has_src_created_date : false,
         ingestCutOffInterval : "INTERVAL 1 MONTH"
     }
