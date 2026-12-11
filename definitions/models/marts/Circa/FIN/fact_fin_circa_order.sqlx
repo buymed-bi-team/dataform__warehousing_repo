@@ -87,9 +87,9 @@ SELECT
     oo.ward_name
 FROM lakehouse-prod-394907.buymed_circa_v2.order_order o
 LEFT JOIN lakehouse-prod-394907.buymed_circa_v2.entity_customer e
-on o.seller_id = e.id
+on o.entity_id = e.id
 LEFT JOIN (select distinct id, email, name  from lakehouse-prod-394907.buymed_circa_v2.entity_entity) ee
-on o.created_by = ee.id
+on o.seller_id = ee.id
 LEFT JOIN (
   SELECT
     order_code,
