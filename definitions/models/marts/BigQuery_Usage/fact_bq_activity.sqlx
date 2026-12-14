@@ -27,12 +27,12 @@ config {
 }
 
 pre_operations {
-    DECLARE execution_time_checkpoint DATE;
+    DECLARE execution_time_checkpoint TIMESTAMP;
     ${when(
         incremental(),
         `
-        SET execution_time_checkpoint = DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 1 DAY)`,
-        `SET execution_time_checkpoint = TIMESTAMP(DATE_TRUNC(CURRENT_DATE("+7"), MONTH))`
+        SET execution_time_checkpoint = (SELECT MAX(execution_time) FROM ${self()})`,
+        `SET execution_time_checkpoint = TIMESTAMP(DATE_TRUNC(CURRENT_DATE("+7"), MONTH) - INTERVAL 1 MONTH - INTERVAL 1 DAY)`
     )}
 }
 
@@ -45,8 +45,8 @@ FROM ${ref('base_information_schema_job')} base
 LEFT JOIN ${ref('int_bq_label_and_table')} label USING ( base_key )
 
 WHERE 1=1
-AND DATE(base.execution_time) = execution_time_checkpoint
-AND DATE(label.execution_time) = execution_time_checkpoint
+AND base.execution_time > execution_time_checkpoint
+AND label.execution_time > execution_time_checkpoint
 
 -- post_operations {
 -- ${when(
