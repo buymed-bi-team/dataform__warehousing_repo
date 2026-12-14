@@ -9,7 +9,8 @@ config {
 }
 with 
 purchase_data as (
-  select po_id, product_id, max(unit_price) unit_price 
+  select po_id, product_id, 
+  safe_divide(sum(quantity*unit_price_after_discount), sum(quantity)) unit_price_after_discount 
   from ${ref("fact_fin_circa_purchase_order_item")}
   group by all
 )
@@ -26,7 +27,7 @@ SELECT
   b.product_id,
   b.unit,
   c.lot_id,
-  purchase_data.unit_price,
+  purchase_data.unit_price_after_discount,
   b.tax_rate,
   poi.location_type,
   poi.location_detail_id,
@@ -34,8 +35,6 @@ SELECT
   base_quantity_distribution * c.received_quantity received_quantity,
   base_quantity_distribution * c.received_quantity * ru.convert_rate  base_quantity,
   poi.base_quantity as base_qty_allocation,
-  poi.cost_price_include_tax,
-  poi.cost_price_without_tax,
   poi.fulfillment_method
 FROM
   buymed_circa_v2.order_goods_receipt a
