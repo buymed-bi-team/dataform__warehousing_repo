@@ -11,6 +11,8 @@ SELECT
     , main_product_id AS product_id
     , s.sku_code
     , SUM(outbound_quantity * price) AS total_price
+    , SUM(outbound_quantity * original_price) AS original_total_price
+    , SUM(outbound_quantity * (original_price - rebate)) AS original_profit
     , SUM(outbound_quantity * (price - rebate)) AS profit
     , SUM(outbound_quantity * (price - rebate)) AS gross_profit
     , SUM(outbound_quantity * (price - rebate) - voucher_discount - voucher_payment) AS net_profit
