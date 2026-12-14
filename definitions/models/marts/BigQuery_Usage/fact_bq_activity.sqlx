@@ -7,7 +7,7 @@ config {
     },
     tags: ["bq_job"],
     bigquery: { /* except view */
-        partitionBy: "DATE(execution_time)",
+        partitionBy: "DATE(execution_time_vn)",
         clusterBy: ["user_email","state", "destination_dataset_id", "destination_table_id"]
     },
     columns: {
@@ -27,13 +27,12 @@ config {
 }
 
 pre_operations {
-    DECLARE execution_time_checkpoint TIMESTAMP;
+    DECLARE execution_time_checkpoint DATE;
     ${when(
         incremental(),
         `
-        SET execution_time_checkpoint = (SELECT max(execution_time) FROM ${self()});
-        --DELETE FROM ${self()} WHERE execution_time >= execution_time_checkpoint;`,
-        `SET execution_time_checkpoint = CURRENT_TIMESTAMP() - INTERVAL 4 DAY`
+        SET execution_time_checkpoint = DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 1 DAY)`,
+        `SET execution_time_checkpoint = TIMESTAMP(DATE_TRUNC(CURRENT_DATE("+7"), MONTH))`
     )}
 }
 
@@ -46,8 +45,8 @@ FROM ${ref('base_information_schema_job')} base
 LEFT JOIN ${ref('int_bq_label_and_table')} label USING ( base_key )
 
 WHERE 1=1
-AND base.execution_time >= execution_time_checkpoint
-AND label.execution_time >= execution_time_checkpoint
+AND DATE(base.execution_time) = execution_time_checkpoint
+AND DATE(label.execution_time) = execution_time_checkpoint
 
 -- post_operations {
 -- ${when(
