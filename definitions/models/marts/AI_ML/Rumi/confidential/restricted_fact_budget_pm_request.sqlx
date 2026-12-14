@@ -1,0 +1,14 @@
+config {
+    type: 'view',
+    schema: "buymed_innovation_confidential",
+    description: `Budget PM request`,
+    tags: ['AI_THUOCSI_VN']
+}
+
+SELECT 
+  p.*,
+  c.name as company_name,
+  d.name as department_name,
+FROM `gold_buymed_vn2.fa_fact_budget_pm_request` p
+LEFT JOIN `gold_buymed_vn2.fa_dim_company` c ON p.company_code = c.company_code
+LEFT JOIN `gold_buymed_vn2.fa_dim_department` d ON p.department_code = d.department_code
