@@ -180,7 +180,7 @@ SELECT
 FROM gap o 
 LEFT JOIN (
   SELECT DISTINCT order_code
-                 , CASE WHEN tags LIKE '%SCHEDULED_DELIVERY%' OR tags like '%DELIVER_AT_STORE%' THEN 'schedule/pick_at_store'
+                 , CASE WHEN tags LIKE '%SCHEDULED_DELIVERY%' OR tags like '%DELIVER_AT_STORE%' THEN 'scheduled/pickup_at_store'
                          ELSE 'normal' END AS delivery_type 
   FROM ${ref("gold_buymed_vn2", "circa_online_order")}
   WHERE o2o_status = "DELIVERED"
