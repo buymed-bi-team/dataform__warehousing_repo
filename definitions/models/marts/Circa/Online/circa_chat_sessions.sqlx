@@ -1,7 +1,7 @@
 config {
-    type: "incremental",
+    type: "table",
     description: `PIC: huyen.ngo; model_type: Table ;schedule: At minute 10 every 1 hour.Circa online order `,
-    tags: ['custom_1h_past15'],
+    tags: ['custom_2h_past10'],
     name: "circa_chat_sessions",
     columns: {
 
@@ -11,22 +11,6 @@ config {
         partitionBy: " session_created_date"
 
     }
-}
-
-js {
-    const start_date =
-        ` DATE_SUB(CURRENT_DATE(), INTERVAL 5 DAY) `
-    const end_date = ` CURRENT_DATE() `
-}
-
-pre_operations {
-  ${when(incremental(), `
-  DELETE FROM ${self()}
-  WHERE session_id IN (
-    SELECT session_id
-    FROM platinum_buymed_vn.circa_chat_chat_sessions
-    WHERE DATE(synced_at, 'Asia/Ho_Chi_Minh') >= ${start_date}
-  )`)}
 }
 
 WITH sessions AS (
@@ -46,10 +30,7 @@ WITH sessions AS (
         ,o.conversation_summary                                AS conversation_summary
         ,o.summary_updated_at                                  AS summary_updated_at
   FROM platinum_buymed_vn.circa_chat_chat_sessions o
-  WHERE ${when(incremental()
-          , `o.created_date >= ${start_date}
-             AND DATE(o.synced_at, 'Asia/Ho_Chi_Minh') >= ${start_date}`
-          , `o.created_date >= '2026-02-01'`)}
+  WHERE o.created_date >= '2026-02-01'
   QUALIFY ROW_NUMBER() OVER (PARTITION BY o.session_id ORDER BY o.updated_at DESC, o.synced_at DESC) = 1
 )
 
