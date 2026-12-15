@@ -50,6 +50,8 @@ with
             -- AND a.seller_code IN ( 'MEDX', 'BML_INT', 'MEDX_INT')
             AND a.seller_class = "INTERNAL"
             AND is_fav_vendor AND is_active_contract_price
+            AND rebate_date >= DATE_SUB(CURRENT_DATE("+7"), INTERVAL 2 DAY)
+        QUALIFY ROW_NUMBER() OVER(PARTITION BY sku_code, sales_region_code ORDER BY rebate_date DESC) = 1
     )
 
 ------------ Retrieve max price after rebate of products from other vendors in case there are no price after rebate from favourite vendor --------
@@ -80,22 +82,31 @@ with
             AND NOT EXISTS (SELECT 1
                             FROM fv_vendor AS fv 
                             WHERE
-                                fv.product_sales_region_code = a.product_sales_region_code
+                                fv.sku_key_sales_region_code = a.sku_key_sales_region_code
                                 AND fv.rebate_date = g.rebate_date
                             )
             -- AND a.seller_code IN ( 'MEDX', 'BML_INT', 'MEDX_INT')
             AND a.seller_class = "INTERNAL"
             AND is_fav_vendor AND is_active_contract_price
-        qualify ROW_NUMBER() over (partition by a.sku_code, a.sales_region_code, g.rebate_date order by g.price_after_rebate_with_adhoc_promotion DESC) = 1
+            AND rebate_date >= DATE_SUB(CURRENT_DATE("+7"), INTERVAL 2 DAY)
+        qualify ROW_NUMBER() over (partition by a.sku_code, a.sales_region_code order by g.rebate_date DESC, g.price_after_rebate_with_adhoc_promotion DESC) = 1
+    ),
+
+    -------- Append 2 tables to get final price after rebate of products -------------------
+    final AS (
+        
+        SELECT
+            * 
+        FROM fv_vendor
+        WHERE rebate_date IS NOT NULL
+        UNION DISTINCT
+        SELECT
+            * 
+        FROM other_vendor
+        WHERE rebate_date IS NOT NULL
     )
 
--------- Append 2 tables to get final price after rebate of products -------------------
-SELECT
-    * 
-FROM fv_vendor
-WHERE rebate_date IS NOT NULL
-UNION DISTINCT
-SELECT
-    * 
-FROM other_vendor
-WHERE rebate_date IS NOT NULL
+SELECT *
+FROM final
+QUALIFY ROW_NUMBER() OVER(PARTITION BY sku_key_sales_region_code ORDER BY rebate_date DESC) = 1
+
