@@ -21,29 +21,21 @@ SELECT
   b.product_id,
   b.unit,
   c.lot_id,
-  b.unit_price,
-  b.unit_price - COALESCE(safe_divide(b.discount_amount, b.quantity),0) as unit_price_after_discount,
   b.tax_rate,
-  poi.location_type,
-  poi.location_detail_id,
+  d.unit_price,
+  d.unit_price_after_discount,
+  d.cost_unit_price,
   ru.convert_rate,
   base_quantity_distribution * c.received_quantity received_quantity,
   base_quantity_distribution * c.received_quantity * ru.convert_rate  base_quantity,
   poi.base_quantity as base_qty_allocation,
-  poi.fulfillment_method
-FROM
-  buymed_circa_v2.order_goods_receipt a
-LEFT JOIN buymed_circa_v2.order_purchase_order p on a.purchase_order_id = p.id
-LEFT JOIN
-  buymed_circa_v2.order_goods_receipt_item b
-ON a.id = b.goods_receipt_id
-LEFT JOIN
-  buymed_circa_v2.order_goods_receipt_detail c
-ON b.id = c.goods_receipt_item_id
-LEFT JOIN ${ref("fact_fin_circa_inventory_allocation")} poi
-    ON c.id = poi.item_ref_id
-left join buymed_circa_v2.product_master_retail_unit ru
- on b.product_id = ru.product_id and lower(b.unit) = lower(ru.unit)
+FROM buymed_circa_v2.order_goods_receipt a
+LEFT JOIN buymed_circa_v2.order_goods_receipt_item b ON a.id = b.goods_receipt_id -- receipt item list 
+LEFT JOIN buymed_circa_v2.order_goods_receipt_detail c ON b.id = c.goods_receipt_item_id -- receipt item lot-date
+LEFT JOIN buymed_circa_v2.order_purchase_order p on a.purchase_order_id = p.id -- PO
+LEFT JOIN ${ref("fact_fin_circa_purchase_order_item")} d on b.ref_id = d.item_id -- unit_price on PO
+LEFT JOIN ${ref("fact_fin_circa_inventory_allocation")} poi ON c.id = poi.item_ref_id -- quantity on allocation
+left join buymed_circa_v2.product_master_retail_unit ru on b.product_id = ru.product_id and lower(b.unit) = lower(ru.unit) -- convert rate
 WHERE
   1=1
 )
