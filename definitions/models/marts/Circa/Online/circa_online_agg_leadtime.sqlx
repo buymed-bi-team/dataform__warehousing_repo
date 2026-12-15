@@ -120,7 +120,7 @@ WITH events AS (
 )
 
 SELECT
-    order_code
+    o.order_code
   , DATE(t_created, 'Asia/Ho_Chi_Minh') AS order_created_date
   , final_store_id
   , final_store_name
@@ -175,14 +175,19 @@ SELECT
       ELSE 'Chưa xác định'
     END AS gap_reason
   , ROUND(TIMESTAMP_DIFF(m5, t_created, SECOND) / 60, 2) AS e2e_min
-FROM gap
-WHERE order_code IN (
+  , delivery_type
+ 
+FROM gap o 
+LEFT JOIN (
   SELECT DISTINCT order_code
+                 , CASE WHEN tags LIKE '%SCHEDULED_DELIVERY%' OR tags like '%DELIVER_AT_STORE%' THEN 'scheduled/pickup_at_store'
+                         ELSE 'normal' END AS delivery_type 
   FROM ${ref("gold_buymed_vn2", "circa_online_order")}
   WHERE o2o_status = "DELIVERED"
-       AND tags NOT LIKE '%SCHEDULED_DELIVERY%'
-       AND tags NOT LIKE '%DELIVER_AT_STORE%'
+      --  AND tags NOT LIKE '%SCHEDULED_DELIVERY%'
+      --  AND tags NOT LIKE '%DELIVER_AT_STORE%'
        AND order_channel <> 'ecom'
 
-)
+) i ON o.order_code = i.order_code
+WHERE i.order_code IS NOT NULL
 ORDER BY t_created
