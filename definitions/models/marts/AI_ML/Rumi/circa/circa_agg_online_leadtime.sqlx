@@ -49,6 +49,7 @@ WITH lt AS (
 SELECT
     order_code
   , delivery_tags
+  , delivery_type
   , pos_name
   , status
   , no_book_delivery
@@ -67,5 +68,6 @@ SELECT
       WHEN E2E <= sla_limit_h  THEN 'Đúng hạn'
       ELSE 'Trễ hạn'
     END AS sla_status
+
 FROM j
 ORDER BY created_time
