@@ -43,20 +43,18 @@ WITH test_account AS (
       , pp.province_name
       , pp.district_name
       , claimed_pharmacist_name
-      , DATETIME_ADD(t.created_at, INTERVAL 7 HOUR) created_at
+      , DATETIME_ADD(t.created_at, INTERVAL 7 HOUR) created_at  --Thời gian yêu cầu được tạo 
       , DATE(DATETIME_ADD(t.created_at, INTERVAL 7 HOUR)) created_date
-      , DATETIME_ADD(t.claimed_at, INTERVAL 7 HOUR) claimed_at
-      , DATETIME_ADD(t.claimed_at, INTERVAL 7 HOUR) first_reply_at
-      , DATETIME_ADD(t.closed_at, INTERVAL 7 HOUR) closed_at
+      , DATETIME_ADD(t.claimed_at, INTERVAL 7 HOUR) claimed_at -- Cửa hàng nhận tin 
+      , DATETIME_ADD(t.claimed_at, INTERVAL 7 HOUR) first_reply_at --  thời gian cửa hàng trả lời tin nhắn 
+      , DATETIME_ADD(t.closed_at, INTERVAL 7 HOUR) closed_at -- Đóng ca
 
     FROM platinum_buymed_vn.circa_chat_consult_tasks t
     LEFT JOIN platinum_buymed_vn.circa_online_prd_consumer_store_v2 AS cs ON CAST(cs.store_id AS STRING) = t.claimed_store_id
     LEFT JOIN gold_buymed_vn2.circa_pos_profile AS pp ON pp.id = cs.pos_id 
     WHERE NOT REGEXP_CONTAINS(requester_id,'test' ) 
           AND requester_id NOT IN (SELECT DISTINCT requester_id FROM test_account )
-
   )
---   SELECT DISTINCT source, COUNT(distinct task_id) cnt, MIN (created_at) min_date, max(created_at) max_date  FROM base_data
---   GROUP BY ALL
+
   SELECT *  FROM base_data
   GROUP BY ALL
