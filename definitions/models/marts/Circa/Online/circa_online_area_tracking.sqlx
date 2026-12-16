@@ -7,8 +7,9 @@ config {
        
     }
 }
-
-WITH province_area_map AS (
+ 
+ 
+ WITH province_area_map AS (
 SELECT province_code
       , code AS area
 FROM platinum_buymed_vn.circa_online_prd_product_sell_area
@@ -20,17 +21,6 @@ FROM platinum_buymed_vn.circa_online_prd_product_sell_area
     ,STRUCT('HA_NOI', 'HN')
     ,STRUCT('HO_CHI_MINH', 'BD')
   ])
-), sell_status AS (
-  SELECT
-    d.product_id
-    , TRIM(area_raw) AS area
-    , unit
-    , d.status
-  FROM `lakehouse-prod-394907.gold_buymed_vn2.dim_product_online` d
-  , UNNEST(SPLIT(d.sell_area, ',')) AS area_raw
---  WHERE product_id = 2355
-  -- WHERE product_id = 1187416
- -- WHERE d.sell_area IS NOT NULL AND d.sell_area != ''
 )
 , circa_stock AS (
   SELECT
@@ -167,19 +157,27 @@ FROM platinum_buymed_vn.circa_online_prd_product_sell_area
     AND oi.created_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY)
   GROUP BY ALL
 )
+, product_list AS (
+  -- Toàn bộ sản phẩm online + sản phẩm ngoài danh mục online nhưng có tồn Circa / có đơn
+  SELECT d.product_id FROM gold_buymed_vn2.dim_product_online d
+  UNION DISTINCT
+  SELECT cs.product_id FROM circa_stock cs
+  UNION DISTINCT
+  SELECT g.product_id FROM gmv_30d g
+)
 , base AS (
-  SELECT product_id, area FROM sell_status
-  UNION
-  DISTINCT SELECT product_id, area FROM circa_stock
-  -- UNION DISTINCT SELECT product_id, area FROM thuocsi_stock
-  UNION
-  DISTINCT SELECT product_id, area FROM gmv_30d
+  -- Mỗi sản phẩm luôn có đủ 3 vùng, không phụ thuộc sell_area
+  SELECT
+    p.product_id
+    , a.area
+  FROM product_list p
+  CROSS JOIN (SELECT DISTINCT m.area FROM province_area_map m) a
 )
 SELECT
     b.product_id
   , td.ts_unit AS unit
   , b.area
-  , COALESCE(ss.status, 'INACTIVE') AS status
+  , COALESCE(d.status, 'INACTIVE') AS status
   , COALESCE(cs.ton_circa, 0) AS stock_circa
   , COALESCE(ts.ton_thuocsi, 0) AS stock_thuocsi
   , COALESCE(g.gmv_L30D, 0) AS gmv_L30D
@@ -190,7 +188,7 @@ SELECT
   , t.cnt_product_view
   , t.cnt_add_to_cart
 FROM base b
-LEFT JOIN sell_status ss  ON b.product_id = ss.product_id AND b.area = ss.area
+LEFT JOIN gold_buymed_vn2.dim_product_online d ON b.product_id = d.product_id
 LEFT JOIN circa_stock cs   ON b.product_id = cs.product_id AND b.area = cs.area
 LEFT JOIN thuocsi_stock ts ON b.product_id = ts.product_id AND b.area = ts.area
 LEFT JOIN gmv_30d g        ON b.product_id = g.product_id  AND b.area = g.area
