@@ -12,10 +12,10 @@ SELECT
     , s.sku_code
     , SUM(outbound_quantity * price) AS total_price
     , SUM(outbound_quantity * original_price) AS original_total_price
-    , SUM(outbound_quantity * (original_price - rebate)) AS original_profit
-    , SUM(outbound_quantity * (price - rebate)) AS profit
-    , SUM(outbound_quantity * (price - rebate)) AS gross_profit
-    , SUM(outbound_quantity * (price - rebate) - voucher_discount - voucher_payment) AS net_profit
+    , SUM(outbound_quantity * (original_price - COALESCE(rebate,0))) AS original_profit
+    , SUM(outbound_quantity * (price - COALESCE(rebate,0))) AS profit
+    , SUM(outbound_quantity * (price - COALESCE(rebate,0))) AS gross_profit
+    , SUM(outbound_quantity * (price - COALESCE(rebate,0)) - COALESCE(voucher_discount,0) - COALESCE(voucher_payment,0)) AS net_profit
 FROM gold_buymed_th.fact_margin_outbound_item_old AS a
   LEFT JOIN gold_buymed_th.dim_sku AS s ON a.main_product_id = s.product_id AND a.seller_code = s.seller_code
 WHERE created_date >= "2025-01-01"
