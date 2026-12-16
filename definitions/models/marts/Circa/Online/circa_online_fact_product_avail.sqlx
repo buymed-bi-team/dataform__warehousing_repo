@@ -1,0 +1,74 @@
+config {
+  type: "table",
+  schema: "gold_buymed_vn2",
+  name: "circa_online_fact_product_avail",
+  description: "PIC: huyen.ngo; model_type: Table; schedule: At minute 10 every 1 hour. Mỗi dòng 1 product_id: trạng thái available trên Thuocsi, trạng thái trên web Circa và tồn Circa",
+  tags: ["custom_1h_past10"]
+}
+
+WITH thuocsi_status AS (
+  SELECT DISTINCT  a.product_id
+                 , CASE
+                       WHEN COUNT(CASE WHEN a.status = 'OUT_OF_STOCK' THEN 1 END)
+                            OVER (PARTITION BY a.product_id)
+                          = COUNT(CASE WHEN a.status IN ('NORMAL', 'LIMIT', 'OUT_OF_STOCK') THEN 1 END)
+                            OVER (PARTITION BY a.product_id)
+                           THEN 'UNAVAILABLE'
+                       ELSE 'AVAILABLE'
+                    END AS product_afs
+  FROM `platinum_buymed_vn.marketplace_prd_product_v2_sku` AS a
+  LEFT JOIN `gold_buymed_vn2.dim_product_sku_pricing` AS b ON a.item_code = b.item_code
+    WHERE a.status IN ('NORMAL', 'LIMIT', 'OUT_OF_STOCK')
+        AND (a.seller_code IN ('MEDX', 'BML_INT') OR a.seller_class = 'EXTERNAL')
+        AND b.fc_code IN ('HN', 'BD')
+        AND b.product_type != 'COMBO'   -- combo Thuocsi không có trong danh mục Circa
+        AND is_active = true
+)
+, circa_status AS (
+  SELECT DISTINCT product_id
+                  ,status AS circa_status
+  FROM platinum_buymed_vn.circa_online_prd_product_product_filter
+  WHERE product_id IN (SELECT DISTINCT product_id FROM buymed_circa_v2.product_master_product)
+)
+, circa_stock AS (
+  SELECT
+    i.product_id
+    , SUM(i.available_qty) AS stock_base_qty
+    , ts_unit
+    , ROUND(SAFE_DIVIDE(
+        SUM(i.available_qty),
+        COALESCE(MAX(td.ts_convert_rate), 1)
+      )
+     ) AS ton_circa
+  FROM gold_buymed_vn2.cos_fact_inventory i
+  LEFT JOIN (
+          SELECT DISTINCT id
+                         , code
+                         , name
+                         , CASE WHEN code = 'POS0087' THEN '62' -- FC Circa – Mỹ Hạnh
+                                WHEN code = 'POS1090' THEN '79' -- Ngọc Vy
+                                WHEN code = 'POS1095' THEN '79' -- Buymed - Nhà thuốc An - HCM
+                                WHEN code = 'POS1094' THEN '79' -- Buymed - Nhà thuốc Bảo Trân - HCM
+                                WHEN code = 'POS1092' THEN '79' -- Buymed - Nhà thuốc Vạn Bảo Tín 9
+                                WHEN code = 'POS1096' THEN '79' -- Nhà thuốc Thiên Ân - HCM=2
+                                WHEN code = 'POS1098' THEN '79' -- Buymed - Nhà thuốc Thiên - HCM
+                                WHEN code ='POS1107' THEN '31'  -- Buymed-Nhà thuốc Thảo Dân
+                                 ELSE province END AS province
+          FROM gold_buymed_vn2.circa_pos_profile
+   ) p ON i.pos_id = p.id
+  LEFT JOIN gold_buymed_vn2.circa_dim_master_product td ON i.product_id = td.product_id
+  WHERE p.code IN (
+             SELECT DISTINCT pos_code FROM platinum_buymed_vn.circa_online_prd_consumer_store_v2
+             WHERE status = 'ACTIVE'
+                  --  AND is_central_hub = true
+                   )
+  GROUP BY ALL
+)
+
+SELECT COALESCE(a.product_id, b.product_id) AS product_id
+       , b.product_afs AS thuocsi_status
+       , a.circa_status
+       , c.ton_circa
+FROM circa_status a
+LEFT JOIN circa_stock c ON a.product_id = c.product_id
+FULL OUTER JOIN (SELECT * FROM thuocsi_status WHERE product_afs = 'AVAILABLE') b ON a.product_id = b.product_id
