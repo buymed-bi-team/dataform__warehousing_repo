@@ -184,6 +184,7 @@ SELECT
     , COALESCE(tp.top500, 'OTHER') AS product_fc_top
     , LEAST(s.max_quantity_per_order, IF(s.is_active_limit, s.quantity_per_day, 1000000), inv.available_quantity - COALESCE(inv.pending_confirm_quantity,0)) AS max_quantity_per_order
     , p.product_image_url
+    , s.purchase_status
 FROM ${ref('gold_buymed_vn2', 'dim_sku_sales_region_full')} AS s
     LEFT JOIN ${ref('gold_buymed_vn2', 'dim_seller')} AS sel ON s.seller_code = sel.supplier_code
     LEFT JOIN ${ref('gold_buymed_vn2', 'dim_vendor')} AS ven ON s.fv_code = ven.supplier_code
