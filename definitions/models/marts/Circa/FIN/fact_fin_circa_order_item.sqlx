@@ -2,16 +2,19 @@ config {
     type: "incremental",
     description: `PIC: Ha.Lekim
     type: incremental
-    refresh for order_item created within 30 days`,
+    refresh for order_item created within 30 day`,
     bigquery: {
         partitionBy: "created_date"
     },
-    tags: ["gold_custom_20m", "custom_1h_past10_out_of_office","23h30","0h30","5h30"]
+    tags: ["gold_custom_20m", "custom_1h_past10_out_of_office","23h30","0h30","5h30"],
+    columns:{
+      created_date: "created_date from fact_fin_circa_order"
+    }
 }
 js {
     const start_date =
       //  `date(2024, 01, 01)`
-      ` DATE_SUB(CURRENT_DATE('Asia/Ho_Chi_Minh'), INTERVAL 1 MONTH)`
+      ` DATE_SUB(CURRENT_DATE('Asia/Ho_Chi_Minh'), INTERVAL 30 DAY)`
     const end_date = ` CURRENT_DATE() `
 }
 pre_operations {
@@ -25,7 +28,8 @@ pre_operations {
 }
 
 WITH
-  stg_order_item_v2 as (
+-- staging buymed_circa_v2.order_order_item - start-date sub 1 month
+stg_order_item_v2 as (
     SELECT 
       order_id, 
       id, 
@@ -41,10 +45,10 @@ WITH
       quantity, discount_amount,
       DATETIME(updated_at, "Asia/Ho_Chi_Minh") updated_at,
       DATETIME(sync_at, "Asia/Ho_Chi_Minh") sync_at,
-      created_date
     FROM ${source.circa_os}.order_order_item 
-    ${when(incremental (), `WHERE created_date >= ${start_date}`)}
+    ${when(incremental (), `WHERE created_date >= date_sub(${start_date}, interval 1 month)`)}
     )
+-- staging prd-circa-online.order_order_item - start-date sub 1 month
 , stg_order_item_online as (
   SELECT DISTINCT
     order_code,
@@ -56,13 +60,16 @@ WITH
     price,
     CASE WHEN tag_list like '%deal_1000%' AND price = 1000  THEN TRUE ELSE FALSE END AS is_deal_1k,
   FROM ${ref("fact_fin_circa_online_order_item")}
+  ${when(incremental (), `WHERE created_date >= date_sub(${start_date}, interval 1 month)`)}
   ) 
+-- staging combination order-item, which has created-date from fact-order since start-date
 , stg_order_item as (
   select  
     o.completed_date,
     o.order_code,
     o.pos_id,
     o.type AS order_type,
+    o.created_date,
     v2.* except (promotion_event_code, discount_amount),
     onl.* except (order_code, product_id, unit, promotion_event_code, discount_amount),
     coalesce(onl.promotion_event_code, v2.promotion_event_code) as item_discount_code,
@@ -73,6 +80,7 @@ WITH
   ON o.ref_order_in_platform = onl.order_code 
   AND v2.product_id = onl.product_id 
   AND v2.unit = onl.unit
+  ${when(incremental (), `WHERE o.created_date >= ${start_date}`)}
   )
 , product_master_retail_unit as (
   SELECT product_id, 
@@ -81,11 +89,12 @@ WITH
   FROM buymed_circa_v2.product_master_retail_unit
   GROUP BY ALL
   )
+-- matching item details
 , fact_fin_circa_inventory_allocation as (
   select * 
   from ${ref("fact_fin_circa_inventory_allocation")} 
   WHERE 1=1
-  ${when(incremental (), `AND created_date >= ${start_date}`)}
+  ${when(incremental (), `AND created_date >= date_sub(${start_date}, interval 1 month)`)}
   and type = 'SALE_ORDERED'
   )
 , order_item_matching_detail AS (

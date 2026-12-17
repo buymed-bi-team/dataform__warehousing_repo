@@ -1,18 +1,29 @@
 config {
-    type: "table",
+    type: "incremental",
     description: `fact_circa_margin_item
                   PIC: ha.lekim; 
-                  model_type: Table ;
+                  model_type: incremental;
                   source: fact_fin_circa_order_item;
-                  schedule: At minute 30 every hour`,
+                  schedule: At minute 10, 40 every hour. Refresh circa-order-item within last 1 month`,
     tags:  ["gold_custom_20m", "custom_1h_past10_out_of_office","23h30","0h30","5h30"],
     name: "fact_circa_margin_item",
-    columns: {
-    }
-    
     ,bigquery: {
         partitionBy: "date_trunc(created_date,month)"
     }
+}
+js {
+    const start_date =
+      //  `date(2024, 01, 01)`
+      ` DATE_SUB(CURRENT_DATE('Asia/Ho_Chi_Minh'), INTERVAL 1 MONTH)`
+}
+pre_operations {
+  ${when(incremental(),
+  `DELETE
+  FROM
+    ${self()}
+  WHERE
+    created_date >= ${start_date}`
+  )}
 }
 
 WITH stg_item_distribution as (
@@ -30,7 +41,7 @@ WITH stg_item_distribution as (
     AS item_contribution,
   FROM
   ${ref("gold_buymed_vn2", "fact_fin_circa_order_item")}
-  WHERE CREATED_DATE >= DATE_TRUNC(CURRENT_DATE('Asia/Ho_Chi_Minh'), year)
+  ${when(incremental(),  `WHERE CREATED_DATE >= ${start_date}`)}
   -- AND NOT (cost_price_include_tax is null and product_id <> 1)
   ))
   -- grain = order_code x product_id x unit x doc_code
@@ -71,6 +82,7 @@ WITH stg_item_distribution as (
       AND i.product_id = p.product_id
     LEFT JOIN ${source.platinum}.marketplace_prd_order_v2_order so
     on i.so_thuoc_si = cast(so.order_id as string)
+    ${when(incremental(), `WHERE so.created_date >= DATE_TRUNC(${start_date}, YEAR)`)}
     GROUP BY ALL
     )
 , fact_order AS (
@@ -101,7 +113,8 @@ WITH stg_item_distribution as (
       - total_amount, external_discount_amount )) AS external_discount_amount
  FROM
    ${ref("gold_buymed_vn2", "fact_fin_circa_order")} o
-  WHERE CREATED_DATE >= DATE_TRUNC(CURRENT_DATE('Asia/Ho_Chi_Minh'), year)
+  WHERE 1=1
+  ${when(incremental(),  `and CREATED_DATE >= ${start_date}`)}
   and o.status  ='COMPLETED' 
   GROUP BY
     ALL )
