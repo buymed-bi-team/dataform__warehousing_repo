@@ -1,48 +1,103 @@
 config {
-    type: "table",
-    description: `PIC: Ha.Lekim`,
-
-    tags: ["gold_custom_20m", "custom_1h_past10_out_of_office","23h30","0h30","5h30"]
+    type: "incremental",
+    description: `PIC: Ha.Lekim
+                    type: incremental
+                    refresh for return-item created within last 30 day`,
+    bigquery: {
+        partitionBy: "created_date"
+    },
+    tags: ["gold_custom_20m", "custom_1h_past10_out_of_office","23h30","0h30","5h30"],
+    columns:{
+      created_date: "created_date from fact_fin_circa_return"
+    }
+}
+js {
+    const start_date =
+      //  `date(2024, 01, 01)`
+      ` DATE_SUB(CURRENT_DATE('Asia/Ho_Chi_Minh'), INTERVAL 30 DAY)`
+    const end_date = ` CURRENT_DATE() `
+}
+pre_operations {
+  ${when(incremental(),
+  `DELETE
+  FROM
+    ${self()}
+  WHERE
+    created_date >= ${start_date}`
+  )}
 }
 WITH
-  fact_order_product as (
+ -- get voucher discount from fact_fin_circa_order_item - start-date sub 3 month
+fact_order_product as (
     select order_id,
     product_id, 
     safe_divide(sum(order_discount_product*quantity_po), sum(quantity_po)) as order_discount_product,
     safe_divide(sum(order_discount_order*quantity_po), sum(quantity_po)) as order_discount_order
     from ${ref("fact_fin_circa_order_item")}
+    ${when(incremental(), `where created_date >= date_sub(${start_date}, interval 3 month)`)}
     group by all
+    )
+-- get allocation details - start-date sub 1 month
+, fact_fin_circa_inventory_allocation as (
+    select * from ${ref("fact_fin_circa_inventory_allocation")} 
+    WHERE 1=1 
+    ${when(incremental(), `and created_date >= date_sub(${start_date}, interval 1 month)`)}
+    and type IN ('COMPLETED_PUT_RETURN_ORDER', 'RETURN_ORDER_DEMOLISH')
+    )
+
+-- staging return-item has start-date sub 1 month, then matching created-date from fact-return since start-date
+, stg_return_item as (
+    SELECT
+        ro.return_order_code,
+        ro.updated_date,
+        ro.created_date,
+        ro.completed_date,
+        ro.order_id,
+        ro.return_order_id,
+        roi.id as item_id,
+        roi.qr_code,
+        roi.sku_code,
+        NULLIF(roi.gift_code,'') gift_code,
+        roi.product_id,
+        roi.unit_id,
+        roi.unit,
+        roi.type,
+        roi.unit_price,
+        safe_divide(roi.voucher_discount_amount,roi.quantity) as voucher_discount_amount,
+        safe_divide(roi.loyalty_discount_amount,roi.quantity) as loyalty_discount_amount,
+        safe_divide(roi.external_discount_amount,roi.quantity) as external_discount_amount,
+        safe_divide(roi.total_allocated_discount_amount,roi.quantity) as total_allocated_discount_amount,
+        safe_divide(roi.promotion_eligible_amount, roi.quantity) as promotion_eligible_amount,
+        coalesce(NULLIF(roi.system_price,0), NULLIF(roi.platform_price,0), roi.unit_price) as system_price,
+        coalesce(NULLIF(ol.promotion_event_code,''),NULLIF(roi.promotion_event_code,'')) AS item_discount_code,
+        coalesce(ol.discount_amount, roi.discount_amount) AS item_discount_amount,
+        CASE WHEN ol.tag_list like '%deal_1000%' AND roi.unit_price = 1000  THEN TRUE ELSE FALSE END AS is_deal_1k,
+        DATETIME(updated_at, 'Asia/Ho_Chi_Minh') as updated_at,
+        NULLIF(roi.order_apply_combo_id,'') order_apply_combo_id,
+        roi.quantity, roi.received_quantity
+    from ${source.circa_os}.order_return_order_item roi 
+    INNER JOIN ${ref("fact_fin_circa_return")} ro
+    ON roi.return_order_id = ro.return_order_id
+    LEFT JOIN ${ref("fact_fin_circa_order")} o 
+    ON ro.order_id = o.order_id
+    LEFT JOIN  ${ref("fact_fin_circa_online_order_item")} ol 
+    ON o.ref_order_in_platform = ol.order_code AND roi.product_id = ol.product_id AND roi.unit = ol.unit
+        ${when(incremental(), `where roi.created_date >= date_sub(${start_date}, interval 1 month)`)}
+        ${when(incremental(), ` AND ro.created_date >= ${start_date}`)}  
+    )
+, product_master_retail_unit as (
+  SELECT product_id, 
+    regexp_replace(lower(unit),"[()]","") unit,
+    MAX(convert_rate) convert_rate
+  FROM buymed_circa_v2.product_master_retail_unit
+  GROUP BY ALL
   )
-  , base_data AS (
+-- fact_return_item mapping details from allocation
+, fact_return_item AS (
   SELECT
-    ro.return_order_code,
-    ro.updated_date,
-    ro.created_date,
-    ro.completed_date,
-    ro.order_id,
-    roi.return_order_id,
-    roi.id AS item_id,
-    roi.qr_code,
-    roi.sku_code,
-    roi.gift_code,
-    roi.product_id,
-    roi.unit_id,
-    roi.type,
+    roi.* except(quantity, received_quantity, unit),
     ru.unit,
     ru.convert_rate,
-    roi.unit_price,
-    safe_divide(roi.voucher_discount_amount,roi.quantity) as voucher_discount_amount,
-    safe_divide(roi.loyalty_discount_amount,roi.quantity) as loyalty_discount_amount,
-    safe_divide(roi.external_discount_amount,roi.quantity) as external_discount_amount,
-    safe_divide(roi.total_allocated_discount_amount,roi.quantity) as total_allocated_discount_amount,
-    safe_divide(roi.promotion_eligible_amount, roi.quantity) as promotion_eligible_amount,
-    coalesce(case when system_price = 0 then null else system_price end, 
-    case when platform_price = 0 then null else platform_price end,
-    case when unit_price = 0 then null else unit_price end) as system_price,
-    coalesce(ol.promotion_event_code,roi.promotion_event_code) AS item_discount_code,
-    coalesce(ol.discount_amount, roi.discount_amount) AS item_discount_amount,
-    CASE WHEN tag_list like '%deal_1000%' AND roi.unit_price = 1000  THEN TRUE ELSE FALSE END AS is_deal_1k,
-    roi.updated_at,
     poi.lot_id,
     poi.location_detail_id,
     poi.location_id,
@@ -51,58 +106,40 @@ WITH
     poi.so_thuoc_si,
     poi.fulfillment_method,
     poi.owner_name,
-    roi.order_apply_combo_id,
     cb.combo_price,
     cb.discount_amount as combo_discount_amount,
     cb.quantity AS combo_quantity,
-    coalesce((case when roi.received_quantity >0 then roi.received_quantity else roi.quantity end) * SAFE_DIVIDE(poi.base_quantity, SUM(poi.base_quantity) OVER (PARTITION BY roi.id)),
+    coalesce((case when roi.received_quantity >0 then roi.received_quantity else roi.quantity end) * SAFE_DIVIDE(poi.base_quantity, SUM(poi.base_quantity) OVER (PARTITION BY roi.item_id)),
               CASE WHEN roi.received_quantity >0 THEN roi.received_quantity ELSE NULL END, 
               roi.quantity) quantity_po,
-    coalesce((case when roi.received_quantity >0 then roi.received_quantity else roi.quantity end) * SAFE_DIVIDE(poi.base_quantity, SUM(poi.base_quantity) OVER (PARTITION BY roi.id)),
+    coalesce((case when roi.received_quantity >0 then roi.received_quantity else roi.quantity end) * SAFE_DIVIDE(poi.base_quantity, SUM(poi.base_quantity) OVER (PARTITION BY roi.item_id)),
               CASE WHEN roi.received_quantity >0 THEN roi.received_quantity ELSE NULL END, 
               roi.quantity)*ru.convert_rate as base_quantity_po,
     poi.base_quantity AS base_qty_allocation,
     poi.cost_price_include_tax,
     poi.cost_price_without_tax,
-    FROM buymed_circa_v2.order_return_order_item roi
-    LEFT JOIN buymed_circa_v2.order_order_apply_combo cb
+    FROM stg_return_item roi
+    LEFT JOIN ${source.circa_os}.order_order_apply_combo cb
     ON roi.order_apply_combo_id = cb.id
-    LEFT JOIN (
-      SELECT product_id, 
-      regexp_replace(lower(unit),"[()]","") unit,
-      MAX(convert_rate) convert_rate
-      FROM buymed_circa_v2.product_master_retail_unit
-      GROUP BY ALL) ru
+    LEFT JOIN product_master_retail_unit ru
     on roi.product_id = ru.product_id and regexp_replace(lower(roi.unit),"[()]","") = lower(ru.unit)
-    INNER JOIN ${ref("fact_fin_circa_return")} ro
-    ON roi.return_order_id = ro.return_order_id
-    LEFT JOIN buymed_circa_v2.order_return_order_item_detail roid
-    ON roi.id = roid.item_id
-    LEFT JOIN buymed_circa_v2.inventory_put_ticket_detail ptd
+    LEFT JOIN ${source.circa_os}.order_return_order_item_detail roid
+    ON roi.item_id = roid.item_id
+    LEFT JOIN ${source.circa_os}.inventory_put_ticket_detail ptd
     ON roid.id = ptd.ref_id
-    LEFT JOIN (select * from ${ref("fact_fin_circa_inventory_allocation")} 
-    WHERE type IN ('COMPLETED_PUT_RETURN_ORDER', 'RETURN_ORDER_DEMOLISH')) poi
+    LEFT JOIN fact_fin_circa_inventory_allocation poi
     ON ptd.id = poi.item_ref_id OR ptd.ref_id = poi.item_ref_id
-    LEFT JOIN ${ref("fact_fin_circa_order")} o 
-    ON ro.order_id = o.order_id
-    LEFT JOIN  ${ref("fact_fin_circa_online_order_item")} ol 
-    ON o.ref_order_in_platform = ol.order_code AND roi.product_id = ol.product_id AND roi.unit = ol.unit
-), 
-clean_data as (
-    select * except (order_apply_combo_id, item_discount_code, gift_code),
-    CASE WHEN order_apply_combo_id = '' THEN NULL ELSE order_apply_combo_id END AS order_apply_combo_id,
-    CASE WHEN item_discount_code = '' THEN NULL ELSE item_discount_code END AS item_discount_code,
-    CASE WHEN gift_code = '' THEN NULL ELSE gift_code END AS gift_code,
-    from base_data
-  ),
-  clean_system_price_data AS (
+    )
+-- clean unit_price before and after discount
+, clean_system_price_data AS (
   SELECT
     * EXCEPT ( system_price),
     CASE
-      WHEN is_deal_1k IS TRUE OR gift_code IS NOT NULL THEN system_price
-      WHEN item_discount_code IS NOT NULL AND order_apply_combo_id IS NULL AND item_discount_amount =0 THEN system_price
-       WHEN item_discount_code IS NOT NULL AND order_apply_combo_id IS NULL THEN unit_price + item_discount_amount
-      WHEN order_apply_combo_id IS NOT NULL THEN combo_price*combo_quantity*SAFE_DIVIDE(safe_divide(quantity_po*system_price,
+        WHEN is_deal_1k IS TRUE OR gift_code IS NOT NULL THEN system_price
+        WHEN (item_discount_code IS NOT NULL AND order_apply_combo_id IS NULL AND item_discount_amount =0)
+            OR (order_apply_combo_id IS NOT NULL AND combo_discount_amount = 0) THEN system_price
+        WHEN item_discount_code IS NOT NULL AND order_apply_combo_id IS NULL THEN unit_price + item_discount_amount
+        WHEN order_apply_combo_id IS NOT NULL THEN combo_price*combo_quantity*SAFE_DIVIDE(safe_divide(quantity_po*system_price,
         SUM(quantity_po*system_price) OVER (PARTITION BY return_order_id, order_apply_combo_id)), quantity_po)
       ELSE unit_price
       END
@@ -110,32 +147,36 @@ clean_data as (
     CASE
       WHEN order_apply_combo_id IS NOT NULL THEN (combo_price - combo_discount_amount)*combo_quantity*SAFE_DIVIDE(safe_divide(quantity_po*system_price,
         SUM(quantity_po*system_price) OVER (PARTITION BY return_order_id, order_apply_combo_id)), quantity_po)
-      ELSE unit_price
-  END
+      ELSE unit_price END
     AS unit_price_after_discount
-  FROM
-    clean_data )
-  , fact_return_item as (SELECT
-  * 
-  EXCEPT (
-    order_apply_combo_id,
-    combo_price,
-    combo_quantity,
-    combo_discount_amount,
-    item_discount_amount
-    ),
-    CASE WHEN order_apply_combo_id IS NOT NULL THEN true else false end as is_combo,
-  CASE
-    WHEN item_discount_code IS NOT NULL AND order_apply_combo_id IS NULL AND gift_code IS NULL THEN (unit_price_before_discount-unit_price_after_discount) ELSE 0 END AS item_discount_amount,
-  CASE
-    WHEN order_apply_combo_id IS NOT NULL AND gift_code IS NULL THEN unit_price_before_discount - unit_price_after_discount ELSE 0 END AS combo_discount_amount,
-FROM
-  clean_system_price_data)
-
-  select r.*,
-  order_discount_order,
-  order_discount_product
-  from fact_return_item r
-  left join fact_order_product o
-  on r.order_id = o.order_id 
-  and r.product_id = o.product_id
+    FROM fact_return_item)
+-- clean item and combo disount based on unit_price
+, final as (
+    SELECT * 
+        EXCEPT (
+            order_apply_combo_id,
+            combo_price,
+            combo_quantity,
+            combo_discount_amount,
+            item_discount_amount
+            ),
+        CASE WHEN order_apply_combo_id IS NOT NULL THEN true else false end as is_combo,
+        CASE WHEN item_discount_code IS NOT NULL 
+            AND order_apply_combo_id IS NULL 
+            AND gift_code IS NULL 
+            THEN (unit_price_before_discount-unit_price_after_discount) ELSE 0 END 
+        AS item_discount_amount,
+        CASE WHEN order_apply_combo_id IS NOT NULL 
+            AND gift_code IS NULL 
+            THEN unit_price_before_discount - unit_price_after_discount 
+            ELSE 0 END 
+        AS combo_discount_amount,
+    FROM clean_system_price_data)
+-- matching order-discount order and product from order-item
+select r.*,
+    order_discount_order,
+    order_discount_product
+from final r
+left join fact_order_product o
+on r.order_id = o.order_id 
+and r.product_id = o.product_id
