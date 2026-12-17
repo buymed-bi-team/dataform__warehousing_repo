@@ -2,7 +2,7 @@ config {
   type: "table",
   schema: "gold_buymed_vn2",
   name: "circa_online_fact_product_avail",
-  description: "PIC: huyen.ngo; model_type: Table; schedule: At minute 10 every 1 hour. Mỗi dòng 1 product_id: trạng thái available trên Thuocsi, trạng thái trên web Circa và tồn Circa",
+  description: "PIC: huyen.ngo; model_type: Table; schedule: At minute 10 every 1 hour. Trạng thái available trên Thuocsi, trạng thái trên web Circa và tồn Circa",
   tags: ["custom_2h_past10"]
 }
 
@@ -60,13 +60,24 @@ WITH thuocsi_status AS (
                    )
   GROUP BY ALL
 )
+, circa_price AS (
+  SELECT product_id
+         , MAX(check_unit_price_set) AS check_unit_price_set  
+  FROM gold_buymed_vn2.cos_dim_price
+  GROUP BY ALL
+)
 
 SELECT COALESCE(a.product_id, b.product_id) AS product_id
        , COALESCE(b.product_afs, 'UNAVAILABLE') AS thuocsi_status   -- không có SKU Thuocsi phù hợp bộ lọc: coi như UNAVAILABLE
        , a.circa_status
        , c.ton_circa
+       , CASE
+             WHEN d.check_unit_price_set IN ('set full', 'contain unit not set') THEN 'SET'   -- ít nhất 1 đơn vị đã có giá
+             ELSE 'NOT_SET'                                                                   -- chưa đơn vị nào có giá, hoặc không có trong cos_dim_price
+          END AS price_set_status
 FROM circa_status a
 LEFT JOIN circa_stock c ON a.product_id = c.product_id
 FULL OUTER JOIN thuocsi_status b ON a.product_id = b.product_id
+LEFT JOIN circa_price d ON COALESCE(a.product_id, b.product_id) = d.product_id
 WHERE a.product_id IS NOT NULL          -- toàn bộ danh mục Circa
       OR b.product_afs = 'AVAILABLE'    -- cộng thêm sản phẩm Thuocsi đang available nhưng không có trên Circa
