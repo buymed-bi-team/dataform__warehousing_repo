@@ -82,7 +82,6 @@ WITH stg_item_distribution as (
       AND i.product_id = p.product_id
     LEFT JOIN ${source.platinum}.marketplace_prd_order_v2_order so
     on i.so_thuoc_si = cast(so.order_id as string)
-    ${when(incremental(), `WHERE so.created_date >= DATE_TRUNC(${start_date}, YEAR)`)}
     GROUP BY ALL
     )
 , fact_order AS (
