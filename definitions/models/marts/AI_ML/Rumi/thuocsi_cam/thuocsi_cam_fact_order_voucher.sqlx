@@ -6,7 +6,8 @@ config {
 }
 
 SELECT 
-    *
+    * EXCEPT(redeem_code, voucher_group_code_config)
+    , redeem_code AS voucher_code
 FROM gold_buymed_cam.fact_order_voucher
 
 -- SELECT 
