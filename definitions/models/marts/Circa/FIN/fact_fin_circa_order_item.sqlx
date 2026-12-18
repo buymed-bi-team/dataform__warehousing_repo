@@ -36,11 +36,11 @@ stg_order_item_v2 as (
       product_id, 
       sku_code, qr_code, unit_id, unit, seller_code,  type,
       unit_price, 
-      CASE WHEN system_price <=0 THEN NULL ELSE system_price END AS                   system_price, 
-      CASE WHEN platform_price <=0 THEN NULL ELSE platform_price END AS               platform_price, 
-      CASE WHEN promotion_event_code = '' THEN NULL ELSE promotion_event_code END AS  promotion_event_code, 
-      CASE WHEN gift_code = '' THEN NULL ELSE gift_code END AS                        gift_code, 
-      CASE WHEN order_apply_combo_id = '' THEN NULL ELSE order_apply_combo_id END AS  order_apply_combo_id,
+      NULLIF(system_price+abs(system_price),0) system_price, 
+      NULLIF(platform_price+abs(platform_price),0) platform_price, 
+      NULLIF(promotion_event_code,'') promotion_event_code, 
+      NULLIF(gift_code,'') gift_code, 
+      NULLIF(order_apply_combo_id,'') order_apply_combo_id,
       is_drug, is_global_promotion_excluded, promotion_eligible_amount,
       quantity, discount_amount,
       DATETIME(updated_at, "Asia/Ho_Chi_Minh") updated_at,
@@ -54,7 +54,7 @@ stg_order_item_v2 as (
     order_code,
     product_id,
     unit,
-    CASE WHEN promotion_event_code = '' THEN NULL ELSE promotion_event_code END AS promotion_event_code,
+    NULLIF(promotion_event_code,'') promotion_event_code,
     discount_amount,
     origin_price,
     price,
@@ -139,9 +139,9 @@ stg_order_item_v2 as (
     *,
     CASE
       WHEN is_deal_1k IS TRUE OR gift_code IS NOT NULL THEN system_price
-      WHEN item_discount_code IS NOT NULL AND order_apply_combo_id IS NULL AND item_discount_amount = 0 THEN system_price
+      WHEN (item_discount_code IS NOT NULL AND order_apply_combo_id IS NULL AND item_discount_amount = 0)
+          OR (order_apply_combo_id IS NOT NULL and combo_discount_amount = 0) THEN system_price
       WHEN item_discount_code IS NOT NULL AND order_apply_combo_id IS NULL THEN unit_price + item_discount_amount
-      WHEN order_apply_combo_id IS NOT NULL and combo_discount_amount = 0 THEN system_price
       WHEN order_apply_combo_id IS NOT NULL
         THEN combo_price*combo_quantity*SAFE_DIVIDE(safe_divide(quantity_po*system_price,
         SUM(quantity_po*system_price) OVER (PARTITION BY order_id, order_apply_combo_id)), quantity_po)
