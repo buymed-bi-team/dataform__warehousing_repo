@@ -27,8 +27,9 @@ WITH gr_item AS (
 
     SELECT DISTINCT 
             o.code
+           , o.status 
            ,p.code AS pos_code
-           ,p.name AS pos_name
+        --    ,p.name AS pos_name
            ,DATE(DATETIME_ADD(COALESCE(op.created_at, o.created_at), INTERVAL 7 HOUR)) AS key_date
            ,DATETIME_ADD(COALESCE(op.created_at, o.created_at), INTERVAL 7 HOUR) AS order_date
            ,DATETIME_ADD(COALESCE(t.created_at, i.created_at), INTERVAL 7 HOUR) AS received_date
@@ -46,7 +47,7 @@ WITH gr_item AS (
     LEFT JOIN buymed_circa_v2.order_purchase_order_item i ON o.id = i.purchase_order_id
     LEFT JOIN gr_item gr ON gr.po_item_id = i.id
     LEFT JOIN gold_buymed_vn2.circa_pos_profile p ON o.pos_id = p.id
-    WHERE o.status <> 'SEPERATED'
+    WHERE o.status NOT IN ('SEPERATED', 'CANCELED')
       AND p.id IS NOT NULL
       AND o.client_id = 1
       AND i.product_id IS NOT NULL
