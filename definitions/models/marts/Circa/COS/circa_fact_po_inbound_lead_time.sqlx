@@ -1,0 +1,55 @@
+config {
+    type: "table",
+    description: `Circa OS purchase order item detail PIC: huyen.ngo; model_type: Table ;schedule: At minute 15 every hour`,
+    tags: ["custom_1h_past10_office"],
+    name: "circa_fact_po_inbound_lead_time",
+    columns: {
+        
+    },
+
+    bigquery: {
+        partitionBy: "DATETIME_TRUNC(order_date, MONTH)"
+    }
+}
+
+
+WITH gr_item AS (
+    SELECT
+        gi.ref_id AS po_item_id
+        ,COALESCE(MIN(IF(gi.received_quantity > 0, g.created_at, NULL)), MIN(g.created_at)) AS start_gr
+        ,COALESCE(MAX(IF(gi.received_quantity > 0, g.completed_at, NULL)), MAX(g.completed_at)) AS finish_gr
+    FROM buymed_circa_v2.order_goods_receipt g
+    JOIN buymed_circa_v2.order_goods_receipt_item gi ON gi.goods_receipt_id = g.id
+    WHERE g.status <> 'CANCELED'
+      AND g.client_id = 1
+    GROUP BY ALL
+)
+
+    SELECT DISTINCT 
+            o.code
+           ,p.code AS pos_code
+           ,p.name AS pos_name
+           ,DATE(DATETIME_ADD(COALESCE(op.created_at, o.created_at), INTERVAL 7 HOUR)) AS key_date
+           ,DATETIME_ADD(COALESCE(op.created_at, o.created_at), INTERVAL 7 HOUR) AS order_date
+           ,DATETIME_ADD(COALESCE(t.created_at, i.created_at), INTERVAL 7 HOUR) AS received_date
+           ,DATETIME_ADD(MIN(gr.start_gr), INTERVAL 7 HOUR) AS start_gr
+           ,DATETIME_ADD(MAX(gr.finish_gr), INTERVAL 7 HOUR) AS finish_gr
+           ,i.product_id
+           ,i.unit
+           ,SUM(i.quantity) AS demand_quantity
+           ,SUM(i.received_quantity) AS received_quantity
+           ,COALESCE(cost_unit_price,unit_price ) AS cost_unit_price
+           ,o.fulfillment_method
+    FROM buymed_circa_v2.order_purchase_order o 
+    LEFT JOIN buymed_circa_v2.order_purchase_order op ON op.id = NULLIF(o.origin_po_id, '')
+    LEFT JOIN buymed_circa_v2.order_thuocsi_delivery_event_queue t ON JSON_VALUE(o.thuocsi_delivery_codes, '$[0]') = t.delivery_code
+    LEFT JOIN buymed_circa_v2.order_purchase_order_item i ON o.id = i.purchase_order_id
+    LEFT JOIN gr_item gr ON gr.po_item_id = i.id
+    LEFT JOIN gold_buymed_vn2.circa_pos_profile p ON o.pos_id = p.id
+    WHERE o.status <> 'SEPERATED'
+      AND p.id IS NOT NULL
+      AND o.client_id = 1
+      AND i.product_id IS NOT NULL
+      AND o.created_date >= '2026-11-01'
+    -- AND o.sale_order_number ='38671754'
+    GROUP BY ALL
