@@ -32,7 +32,7 @@ WITH gr_item AS (
         --    ,p.name AS pos_name
            ,DATE(DATETIME_ADD(COALESCE(op.created_at, o.created_at), INTERVAL 7 HOUR)) AS key_date
            ,DATETIME_ADD(COALESCE(op.created_at, o.created_at), INTERVAL 7 HOUR) AS order_date
-           ,DATETIME_ADD(COALESCE(t.created_at, i.created_at), INTERVAL 7 HOUR) AS received_date
+           ,DATETIME_ADD(COALESCE(ANY_VALUE(t.created_at), MIN(IF(i.received_quantity > 0, i.created_at, NULL))), INTERVAL 7 HOUR) AS received_date
            ,DATETIME_ADD(MIN(gr.start_gr), INTERVAL 7 HOUR) AS start_gr
            ,DATETIME_ADD(MAX(gr.finish_gr), INTERVAL 7 HOUR) AS finish_gr
            ,i.product_id
