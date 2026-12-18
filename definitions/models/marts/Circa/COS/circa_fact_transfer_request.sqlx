@@ -1,6 +1,9 @@
 config {
     type: "table",
-    description: `Tracking việc luân chuyển tồn kho giữa hub và cả store PIC: huyen.ngo; model_type: Table ;schedule: At minute 15 every hour`,
+    description: `Tracking việc luân chuyển tồn kho giữa hub và cả store 
+                  PIC: huyen.ngo; 
+                  model_type: Table ;
+                  schedule: At minute 10 every hour`,
     tags: ["custom_1h_past10_office"],
     name: "circa_fact_transfer_request",
     columns: {
@@ -15,7 +18,6 @@ SELECT DISTINCT r.id
               ,p.name AS pos_tranfer
               ,r.type AS trf_type 
               ,DATETIME_ADD(r.created_at, INTERVAL 7 HOUR) AS created_at
-              ,DATETIME_ADD(r.completed_at, INTERVAL 7 HOUR) AS completed_at
               ,dest_pos_id
               ,r.status
               ,r.note
@@ -65,6 +67,7 @@ SELECT DISTINCT  rcv.id
               ,unit
               ,rcv.note AS rcv_note
               ,DATETIME_ADD(rcv.created_at, INTERVAL 7 HOUR) AS rcv_created_at
+              ,DATETIME_ADD(rcv.completed_at, INTERVAL 7 HOUR) AS rcv_completed_at
 FROM ${source.circa_os}.inventory_transfer_request rcv 
 LEFT JOIN ${source.circa_os}.inventory_transfer_item ri ON rcv.id = ri.transfer_request_id
 LEFT JOIN ${source.circa_os}.inventory_transfer_item_detail rid ON ri.id = rid.transfer_item_id 
@@ -97,7 +100,6 @@ SELECT trf.id
               ,p.name AS pos_tranfer
               ,trf.trf_type
               ,trf.created_at
-              ,trf.completed_at
               ,trf.src_pos_id AS dest_pos_id 
               ,trf.status
               ,trf.note
@@ -122,8 +124,8 @@ SELECT trf.id
               ,rcv.qty_received
               ,rcv_code
               ,rcv_note
-              ,rcv_created_at
-             
+              ,rcv_created_at  
+              ,rcv_completed_at        
 FROM trf 
 LEFT JOIN rcv ON trf.id = rcv.related_transfer_request_id 
              AND trf.src_pos_id = rcv.dest_pos_id 
@@ -146,6 +148,7 @@ SELECT trf.*
       ,NULL AS rcv_code
       ,NULL AS rcv_note
       ,NULL AS rcv_created_at
+      ,NULL AS rcv_completed_at
 FROM trf
 LEFT JOIN ${source.ref}.circa_pos_profile p ON trf.dest_pos_id = p.id 
 WHERE trf.code NOT IN (SELECT DISTINCT code FROM have_rcv)
