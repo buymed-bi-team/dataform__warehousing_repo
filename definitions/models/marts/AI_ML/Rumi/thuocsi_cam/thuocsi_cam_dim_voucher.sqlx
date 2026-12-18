@@ -18,5 +18,7 @@ SELECT
     , percentage_discount
     , COALESCE(NULLIF(SAFE_CAST(max_discount AS FLOAT64), 0), voucher_discount) AS max_discount
     , min_total_price AS min_order_value
+    , promotion_id
+    , voucher_group_code_config
 FROM lakehouse-prod-394907.gold_buymed_cam.dim_voucher
 WHERE start_date >= "2025-01-01"

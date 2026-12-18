@@ -83,11 +83,11 @@ WITH
 SELECT
     cte.*
     , b.pharmacy_name
-    , c.segment_name AS adhoc_segment_mkt
+    , c.scheme AS scheme_adhoc_fact_customer
     , IFNULL(d.optimize_cart_count, 0) AS optimize_cart_count
 FROM cte 
     LEFT JOIN ${ref('gold_buymed_vn2', 'pharmacy_name')} AS b ON cte.customer_id = b.customer_id
-    LEFT JOIN buymed_external.import_adhoc_customer_segment_MKT AS c ON cte.customer_id = c.customer_id
+    LEFT JOIN buymed_external.import_adhoc_fact_customer AS c ON cte.customer_id = c.customer_id
     LEFT JOIN (
         SELECT 
             customer_id
