@@ -68,7 +68,7 @@ fact_order_product as (
         safe_divide(roi.external_discount_amount,roi.quantity) as external_discount_amount,
         safe_divide(roi.total_allocated_discount_amount,roi.quantity) as total_allocated_discount_amount,
         safe_divide(roi.promotion_eligible_amount, roi.quantity) as promotion_eligible_amount,
-        coalesce(NULLIF(roi.system_price,0), NULLIF(roi.platform_price,0), roi.unit_price) as system_price,
+        coalesce(NULLIF(roi.system_price + ABS(roi.system_price),0), NULLIF(roi.platform_price + ABS(roi.platform_price),0), roi.unit_price) as system_price,
         coalesce(NULLIF(ol.promotion_event_code,''),NULLIF(roi.promotion_event_code,'')) AS item_discount_code,
         coalesce(ol.discount_amount, roi.discount_amount) AS item_discount_amount,
         CASE WHEN ol.tag_list like '%deal_1000%' AND roi.unit_price = 1000  THEN TRUE ELSE FALSE END AS is_deal_1k,
