@@ -27,8 +27,8 @@ mkp_o1 AS (
         o.customer_id, 
         o.status,
         CASE
-        WHEN doc.order_channel IN ("MARKETPLACE","CONSIGNMENT") THEN "MARKETPLACE"
-        ELSE order_channel
+        WHEN doc.channel IN ("MARKETPLACE","CONSIGNMENT") THEN "MARKETPLACE"
+        ELSE channel
         END AS channel,
         SUM (price) as gmv,
         -- b.eom,
@@ -45,12 +45,11 @@ mkp_o1 AS (
         ELSE "SOUTHERN"
         END AS location
     FROM  ${source.platinum}.marketplace_prd_order_v2_order o
-    LEFT JOIN ${ref(`dim_order_channel`)} doc ON doc.order_id = o.order_id 
+    LEFT JOIN ${ref(`fact_order`)} doc ON doc.order_id = o.order_id 
     -- LEFT JOIN ${ref(`dim_order_sales_region`)} dosr ON o.order_id = dosr.order_id
     WHERE DATE(o.created_time) >= ${start_date}
     AND o.order_code is not null
-    AND order_channel NOT IN ("TENDER","CONSIGNMENT-RECOGNITION")
-    AND order_channel is not null
+    AND doc.channel NOT IN ("TENDER")
     AND o.status NOT LIKE "WAIT_TO_CONFIRM"
     GROUP BY ALL
 
@@ -62,10 +61,7 @@ tender_o1 AS(
         o.order_code as sale_order_code,
         o.customer_id, 
         o.status,
-        CASE
-        WHEN doc.order_channel IN ("MARKETPLACE","CONSIGNMENT") THEN "MARKETPLACE"
-        ELSE order_channel
-        END AS channel,
+        doc.channel AS channel,
         SUM (price) as gmv,
         DATE(o.confirmation_date,"Asia/Ho_Chi_Minh") AS order_date,
         CAST(NULL AS STRING) AS supplier_class,
@@ -76,11 +72,11 @@ tender_o1 AS(
         ELSE "SOUTHERN"
         END AS location,
     FROM  ${source.platinum}.marketplace_prd_order_v2_order o
-    LEFT JOIN ${ref(`dim_order_channel`)} doc ON doc.order_id = o.order_id 
+    LEFT JOIN ${ref(`fact_order`)} doc ON doc.order_id = o.order_id 
     -- LEFT JOIN ${ref(`dim_order_sales_region`)} dosr ON o.order_id = dosr.order_id
     WHERE DATE(o.confirmation_date) >= ${start_date} --confirmation_date
     AND o.order_code is not null
-    AND order_channel IN ("TENDER")
+    AND doc.channel IN ("TENDER")
     AND status NOT LIKE "WAIT_TO_CONFIRM"
     AND o.confirmation_date is not null
     GROUP BY ALL
@@ -95,8 +91,8 @@ tender_o1 AS(
         o.receiver_id * (10000) AS customer_id,
         o.status,
         CASE
-        WHEN doc.order_channel IN ("MARKETPLACE","CONSIGNMENT") THEN "MARKETPLACE"
-        ELSE order_channel 
+            WHEN o.sale_order_code LIKE 'SOTA%' THEN "TAYAU"
+            ELSE "TENDER"
         END AS channel,
         SUM (total_amount) as gmv,
         DATE(o.confirmation_date,"Asia/Ho_Chi_Minh") AS order_date,
@@ -108,10 +104,10 @@ tender_o1 AS(
         ELSE "GMV_VN_REGION_UNKNOWN" 
         END AS location,
     FROM ${source.platinum}.tender_prd_core_tender_orders o
-    LEFT JOIN ${ref(`dim_order_sales_region`)} dosr ON o.order_id = dosr.order_id
-    LEFT JOIN ${ref(`dim_order_channel`)} doc ON doc.order_id = o.order_id
+    LEFT JOIN ${ref("dim_geo_location")} dosr ON dosr.province_code = o.province_code
+    -- LEFT JOIN ${ref(`dim_order_channel`)} doc ON doc.order_id = o.order_id
     WHERE o.created_date >= ${start_date} 
-    AND order_channel in ("TENDER", "TAYAU")
+    -- AND order_channel in ("TENDER", "TAYAU")
     AND o.confirmation_date is not null
     GROUP BY ALL
 )
@@ -121,6 +117,3 @@ tender_o1 AS(
     SELECT * FROM tender_o1
     UNION ALL
     SELECT * FROM tender_o 
-
-
-
