@@ -116,7 +116,7 @@ WITH
                     , o.sales_region_code
                     , SAFE_DIVIDE(SUM(demand_quantity * sales_price) , SUM(demand_quantity)) AS price
                 FROM ${ref('fact_order_item')} AS oi
-                    LEFT JOIN ${ref('dim_order')} AS o USING(order_id)
+                    LEFT JOIN ${ref('fact_order')} AS o USING(order_id)
                 WHERE 
                     oi.created_at >= '2024-06-01'
                 GROUP BY ALL
