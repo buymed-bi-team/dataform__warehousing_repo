@@ -18,6 +18,7 @@ WITH thuocsi_status AS (
   WHERE (a.seller_code IN ('MEDX', 'BML_INT') OR a.seller_class = 'EXTERNAL')
         AND b.fc_code IN ('HN', 'BD')
         AND b.product_type != 'COMBO'   -- combo Thuocsi không có trong danh mục Circa
+        AND a.status != 'GIFT'
   GROUP BY ALL
 )
 , circa_status AS (
