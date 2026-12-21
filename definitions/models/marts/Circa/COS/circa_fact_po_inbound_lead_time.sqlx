@@ -53,8 +53,8 @@ SELECT
     ,CASE
         WHEN SUM(i.received_quantity) > 0 THEN 'Received'
         WHEN pr.received_date IS NULL THEN 'Not arrived yet'
-        WHEN SUM(gr.gr_open) > 0 THEN 'GR in progress'
-        ELSE 'Out of stock'
+        WHEN MAX(gr.finish_gr) IS NULL AND SUM(gr.gr_open) > 0 THEN 'GR in progress'
+        ELSE 'OOS'
      END AS receive_status
 FROM buymed_circa_v2.order_purchase_order o
 LEFT JOIN buymed_circa_v2.order_purchase_order op ON op.id = NULLIF(o.origin_po_id, '')
