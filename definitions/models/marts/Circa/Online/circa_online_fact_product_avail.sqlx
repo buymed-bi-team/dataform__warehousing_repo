@@ -8,6 +8,7 @@ config {
 
 WITH thuocsi_status AS (
   SELECT a.product_id
+         , t.product_status
          , CASE
                WHEN COUNTIF(a.is_active = TRUE AND a.status IN ('NORMAL', 'LIMIT')) > 0 THEN 'AVAILABLE'    -- còn ít nhất 1 SKU đang bán
                WHEN COUNTIF(a.is_active = TRUE AND a.status = 'OUT_OF_STOCK') > 0 THEN 'UNAVAILABLE'        -- còn kinh doanh nhưng hết stock
@@ -15,6 +16,7 @@ WITH thuocsi_status AS (
             END AS product_afs
   FROM `platinum_buymed_vn.marketplace_prd_product_v2_sku` AS a
   LEFT JOIN `gold_buymed_vn2.dim_product_sku_pricing` AS b ON a.item_code = b.item_code
+  LEFT JOIN gold_buymed_vn2.dim_product t ON a.product_id = t.product_id 
   WHERE (a.seller_code IN ('MEDX', 'BML_INT') OR a.seller_class = 'EXTERNAL')
         AND b.fc_code IN ('HN', 'BD')
         AND b.product_type != 'COMBO'   -- combo Thuocsi không có trong danh mục Circa
@@ -71,6 +73,7 @@ WITH thuocsi_status AS (
 SELECT COALESCE(a.product_id, b.product_id) AS product_id
        , COALESCE(b.product_afs, 'UNAVAILABLE') AS thuocsi_status   -- không có SKU Thuocsi phù hợp bộ lọc: coi như UNAVAILABLE
        , a.circa_status
+       , b.product_status
        , c.ton_circa
        , CASE
              WHEN d.check_unit_price_set IN ('set full', 'contain unit not set') THEN 'SET'   -- ít nhất 1 đơn vị đã có giá
