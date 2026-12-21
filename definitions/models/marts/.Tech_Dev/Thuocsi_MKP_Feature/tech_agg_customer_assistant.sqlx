@@ -1,0 +1,54 @@
+config {
+    type: "table",
+    description: 
+        `Customer Assistant;
+        PIC: nguyen.tran;  
+        `,
+    schema: "buymed_tech",
+    tags: ["TECH_DEV", "5h00"]
+}
+
+WITH
+don AS (
+  SELECT
+    o.customer_id,
+    o.customer_code,
+    o.customer_name,
+    o.created_time,
+    REGEXP_REPLACE(o.customer_phone, r'[^0-9]', '') AS so
+  FROM `lakehouse-prod-394907.platinum_buymed_vn.marketplace_prd_order_v2_order` AS o
+  WHERE o.created_date >= DATE_SUB(CURRENT_DATE('Asia/Ho_Chi_Minh'), INTERVAL 24 MONTH)
+    AND o.created_date <= CURRENT_DATE('Asia/Ho_Chi_Minh')
+    AND o.customer_id IS NOT NULL
+),
+chuan AS (
+  SELECT
+    d.*,
+    CASE
+      WHEN STARTS_WITH(d.so, '84') AND LENGTH(d.so) = 11 THEN CONCAT('0', SUBSTR(d.so, 3))
+      WHEN LENGTH(d.so) = 9 THEN CONCAT('0', d.so)
+      ELSE d.so
+    END AS so_chuan
+  FROM don AS d
+),
+nha_thuoc AS (   -- mã và tên mới nhất của mỗi nhà thuốc
+  SELECT
+    customer_id,
+    ARRAY_AGG(customer_code IGNORE NULLS ORDER BY created_time DESC LIMIT 1)[SAFE_OFFSET(0)] AS ma_khach_hang,
+    ARRAY_AGG(customer_name IGNORE NULLS ORDER BY created_time DESC LIMIT 1)[SAFE_OFFSET(0)] AS ten_nha_thuoc
+  FROM chuan
+  GROUP BY customer_id
+)
+SELECT
+  n.customer_id,
+  UPPER(n.ma_khach_hang) AS ma_khach_hang,
+  n.ten_nha_thuoc,
+  c.so_chuan AS so_dien_thoai,
+  MAX(DATE(c.created_time, 'Asia/Ho_Chi_Minh')) AS lan_dat_cuoi_voi_so_nay,
+  CURRENT_DATE('Asia/Ho_Chi_Minh') AS ngay_tinh
+FROM chuan AS c
+JOIN nha_thuoc AS n USING (customer_id)
+WHERE LENGTH(c.so_chuan) = 10
+  AND STARTS_WITH(c.so_chuan, '0')
+  AND n.ma_khach_hang IS NOT NULL
+GROUP BY 1, 2, 3, 4
