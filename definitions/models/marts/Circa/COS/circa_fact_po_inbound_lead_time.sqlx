@@ -52,5 +52,7 @@ WITH gr_item AS (
       AND o.client_id = 1
       AND i.product_id IS NOT NULL
       AND o.created_date >= '2026-11-01'
+      
     -- AND o.sale_order_number ='38671754'
     GROUP BY ALL
+    HAVING SUM(i.received_quantity) > 0 
