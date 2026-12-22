@@ -103,13 +103,12 @@ WITH stg_item_distribution as (
     SUM( total_order_discount_amount) AS voucher_discount,
     SUM( total_loyalty_discount_amount ) AS total_loyalty_discount_amount,
     SUM( 
-      least(total_item_amount
+      least(greatest(0, total_item_amount
       + total_medicine_cutting_fee 
       + delivery_fee
       - total_order_discount_amount
       - total_loyalty_discount_amount
-      - business_amount
-      - total_amount, external_discount_amount )) AS external_discount_amount
+      - business_amount), external_discount_amount )) AS external_discount_amount
  FROM
    ${ref("gold_buymed_vn2", "fact_fin_circa_order")} o
   WHERE 1=1
