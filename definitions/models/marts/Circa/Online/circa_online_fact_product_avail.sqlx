@@ -2,86 +2,114 @@ config {
   type: "table",
   schema: "gold_buymed_vn2",
   name: "circa_online_fact_product_avail",
-  description: "PIC: huyen.ngo; model_type: Table; schedule: At minute 10 every 1 hour. Trạng thái available trên Thuocsi, trạng thái trên web Circa và tồn Circa",
+  description: "PIC: huyen.ngo model_type: Table; schedule: At minute 10 every 2 hours. Mỗi dòng 1 product_id x 1 area (ALL = toàn quốc): trạng thái available trên Thuocsi, trạng thái trên web Circa và tồn Circa",
   tags: ["custom_2h_past10"]
 }
 
-WITH thuocsi_status AS (
-  SELECT a.product_id
-         , t.product_status
+WITH sell_area AS (
+  SELECT a.code AS area
+         , a.warehouse_code AS fc_code                        
+         , province_code AS province_code
+  FROM platinum_buymed_vn.circa_online_prd_product_sell_area AS a
+       , UNNEST(JSON_VALUE_ARRAY(a.province_codes)) AS province_code
+  WHERE a.status = 'ACTIVE'
+)
+, fc_area AS (
+  SELECT DISTINCT s.fc_code AS fc_code
+         , s.area AS area
+  FROM sell_area AS s
+)
+, area_list AS (
+  SELECT 'ALL' AS area
+  UNION ALL
+  SELECT DISTINCT s.area AS area
+  FROM sell_area AS s
+)
+, thuocsi_stock AS (
+  SELECT a.product_id AS product_id
+         , area AS area
          , CASE
                WHEN COUNTIF(a.is_active = TRUE AND a.status IN ('NORMAL', 'LIMIT')) > 0 THEN 'AVAILABLE'    -- còn ít nhất 1 SKU đang bán
                WHEN COUNTIF(a.is_active = TRUE AND a.status = 'OUT_OF_STOCK') > 0 THEN 'UNAVAILABLE'        -- còn kinh doanh nhưng hết stock
                ELSE 'SUSPENDED'                                                                             -- mọi SKU đều SUSPENDED hoặc is_active = false: ngừng bán
             END AS product_afs
-  FROM `platinum_buymed_vn.marketplace_prd_product_v2_sku` AS a
-  LEFT JOIN `gold_buymed_vn2.dim_product_sku_pricing` AS b ON a.item_code = b.item_code
-  LEFT JOIN gold_buymed_vn2.dim_product t ON a.product_id = t.product_id 
+  FROM platinum_buymed_vn.marketplace_prd_product_v2_sku AS a
+  JOIN gold_buymed_vn2.dim_product_sku_pricing AS b ON a.item_code = b.item_code
+  LEFT JOIN fc_area AS f ON b.fc_code = f.fc_code
+  CROSS JOIN UNNEST(['ALL', f.area]) AS area                
   WHERE (a.seller_code IN ('MEDX', 'BML_INT') OR a.seller_class = 'EXTERNAL')
         AND b.fc_code IN ('HN', 'BD')
-        AND b.product_type != 'COMBO'   -- combo Thuocsi không có trong danh mục Circa
+        AND b.product_type != 'COMBO'               
         AND a.status != 'GIFT'
   GROUP BY ALL
 )
 , circa_status AS (
-  SELECT DISTINCT product_id
-                  ,status AS circa_status
-  FROM platinum_buymed_vn.circa_online_prd_product_product_filter
-  WHERE product_id IN (SELECT DISTINCT product_id FROM buymed_circa_v2.product_master_product)
+  SELECT DISTINCT p.product_id AS product_id
+         , p.status AS circa_status
+  FROM platinum_buymed_vn.circa_online_prd_product_product_filter AS p
+  WHERE p.product_id IN (SELECT m.product_id FROM buymed_circa_v2.product_master_product AS m)
+)
+, pos_area AS (
+  SELECT DISTINCT p.id AS pos_id
+         , s.area AS area
+  FROM gold_buymed_vn2.circa_pos_profile AS p
+  LEFT JOIN sell_area AS s ON s.province_code = CASE
+                                                    WHEN p.code = 'POS0087' THEN '62' -- FC Circa – Mỹ Hạnh
+                                                    WHEN p.code = 'POS1090' THEN '79' -- Ngọc Vy
+                                                    WHEN p.code = 'POS1095' THEN '79' -- Buymed - Nhà thuốc An - HCM
+                                                    WHEN p.code = 'POS1094' THEN '79' -- Buymed - Nhà thuốc Bảo Trân - HCM
+                                                    WHEN p.code = 'POS1092' THEN '79' -- Buymed - Nhà thuốc Vạn Bảo Tín 9
+                                                    WHEN p.code = 'POS1096' THEN '79' -- Nhà thuốc Thiên Ân - HCM=2
+                                                    WHEN p.code = 'POS1098' THEN '79' -- Buymed - Nhà thuốc Thiên - HCM
+                                                    WHEN p.code = 'POS1107' THEN '31' -- Buymed-Nhà thuốc Thảo Dân
+                                                    ELSE p.province
+                                                END
+  WHERE p.code IN (
+             SELECT c.pos_code
+             FROM platinum_buymed_vn.circa_online_prd_consumer_store_v2 AS c
+             WHERE c.status = 'ACTIVE'
+        )
 )
 , circa_stock AS (
-  SELECT
-    i.product_id
-    , SUM(i.available_qty) AS stock_base_qty
-    , ts_unit
-    , ROUND(SAFE_DIVIDE(
-        SUM(i.available_qty),
-        COALESCE(MAX(td.ts_convert_rate), 1)
-      )
-     ) AS ton_circa
-  FROM gold_buymed_vn2.cos_fact_inventory i
-  LEFT JOIN (
-          SELECT DISTINCT id
-                         , code
-                         , name
-                         , CASE WHEN code = 'POS0087' THEN '62' -- FC Circa – Mỹ Hạnh
-                                WHEN code = 'POS1090' THEN '79' -- Ngọc Vy
-                                WHEN code = 'POS1095' THEN '79' -- Buymed - Nhà thuốc An - HCM
-                                WHEN code = 'POS1094' THEN '79' -- Buymed - Nhà thuốc Bảo Trân - HCM
-                                WHEN code = 'POS1092' THEN '79' -- Buymed - Nhà thuốc Vạn Bảo Tín 9
-                                WHEN code = 'POS1096' THEN '79' -- Nhà thuốc Thiên Ân - HCM=2
-                                WHEN code = 'POS1098' THEN '79' -- Buymed - Nhà thuốc Thiên - HCM
-                                WHEN code ='POS1107' THEN '31'  -- Buymed-Nhà thuốc Thảo Dân
-                                 ELSE province END AS province
-          FROM gold_buymed_vn2.circa_pos_profile
-   ) p ON i.pos_id = p.id
-  LEFT JOIN gold_buymed_vn2.circa_dim_master_product td ON i.product_id = td.product_id
-  WHERE p.code IN (
-             SELECT DISTINCT pos_code FROM platinum_buymed_vn.circa_online_prd_consumer_store_v2
-             WHERE status = 'ACTIVE'
-                  --  AND is_central_hub = true
-                   )
+  SELECT i.product_id AS product_id
+         , area AS area
+         , ROUND(SAFE_DIVIDE(SUM(i.available_qty), COALESCE(MAX(td.ts_convert_rate), 1))) AS ton_circa
+  FROM gold_buymed_vn2.cos_fact_inventory AS i
+  JOIN pos_area AS p ON i.pos_id = p.pos_id
+  LEFT JOIN gold_buymed_vn2.circa_dim_master_product AS td ON i.product_id = td.product_id
+  CROSS JOIN UNNEST(['ALL', p.area]) AS area                  -- mỗi POS tính cho toàn quốc và cho khu vực của POS
   GROUP BY ALL
 )
 , circa_price AS (
-  SELECT product_id
-         , MAX(check_unit_price_set) AS check_unit_price_set  
-  FROM gold_buymed_vn2.cos_dim_price
+  SELECT c.product_id AS product_id
+         , MAX(c.check_unit_price_set) AS check_unit_price_set
+  FROM gold_buymed_vn2.cos_dim_price AS c
   GROUP BY ALL
 )
+, product_list AS (
+  SELECT s.product_id AS product_id                           -- toàn bộ danh mục Circa
+  FROM circa_status AS s
+  UNION DISTINCT
+  SELECT t.product_id AS product_id                           -- cộng thêm sản phẩm Thuocsi đang available nhưng không có trên Circa
+  FROM thuocsi_stock AS t
+  WHERE t.area = 'ALL'
+        AND t.product_afs = 'AVAILABLE'
+)
 
-SELECT COALESCE(a.product_id, b.product_id) AS product_id
-       , COALESCE(b.product_afs, 'UNAVAILABLE') AS thuocsi_status   -- không có SKU Thuocsi phù hợp bộ lọc: coi như UNAVAILABLE
-       , a.circa_status
-       , b.product_status
-       , c.ton_circa
+SELECT p.product_id AS product_id
+       , COALESCE(b.product_afs, 'UNAVAILABLE') AS thuocsi_stock    
+       , a.circa_status                             
+       , t.product_status AS thuocsi_status                         -- trạng thái sản phẩm trên Thuocsi (ACTIVE, INVALID, DISCONTINUED...)
+       , c.ton_circa AS ton_circa
        , CASE
              WHEN d.check_unit_price_set IN ('set full', 'contain unit not set') THEN 'SET'   -- ít nhất 1 đơn vị đã có giá
              ELSE 'NOT_SET'                                                                   -- chưa đơn vị nào có giá, hoặc không có trong cos_dim_price
           END AS price_set_status
-FROM circa_status a
-LEFT JOIN circa_stock c ON a.product_id = c.product_id
-FULL OUTER JOIN thuocsi_status b ON a.product_id = b.product_id
-LEFT JOIN circa_price d ON COALESCE(a.product_id, b.product_id) = d.product_id
-WHERE a.product_id IS NOT NULL          -- toàn bộ danh mục Circa
-      OR b.product_afs = 'AVAILABLE'    -- cộng thêm sản phẩm Thuocsi đang available nhưng không có trên Circa
+       , r.area AS area                                           
+FROM product_list AS p
+CROSS JOIN area_list AS r
+LEFT JOIN circa_status AS a ON p.product_id = a.product_id
+LEFT JOIN thuocsi_stock AS b ON p.product_id = b.product_id AND r.area = b.area
+LEFT JOIN circa_stock AS c ON p.product_id = c.product_id AND r.area = c.area
+LEFT JOIN circa_price AS d ON p.product_id = d.product_id
+LEFT JOIN gold_buymed_vn2.dim_product AS t ON p.product_id = t.product_id
