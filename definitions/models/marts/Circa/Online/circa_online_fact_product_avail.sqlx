@@ -74,6 +74,7 @@ WITH sell_area AS (
   FROM gold_buymed_vn2.cos_fact_inventory AS i
   JOIN pos_area AS p ON i.pos_id = p.pos_id
   LEFT JOIN gold_buymed_vn2.circa_dim_master_product AS td ON i.product_id = td.product_id
+  WHERE i.location_type IN ('SALES'  , 'INBOUND')
   GROUP BY ALL
 )
 , circa_price AS (
