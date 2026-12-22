@@ -1,0 +1,136 @@
+config {
+    type: "table",
+    description: 
+        `Reminder Assistant;
+        PIC: nguyen.tran;  
+        `,
+    schema: "buymed_tech",
+    tags: ["TECH_DEV", "5h00"]
+}
+
+WITH
+don AS (
+  SELECT o.order_id, o.customer_id, o.created_date AS ngay_dat
+  FROM `lakehouse-prod-394907.platinum_buymed_vn.marketplace_prd_order_v2_order` AS o
+  WHERE o.created_date >= DATE_SUB(CURRENT_DATE('Asia/Ho_Chi_Minh'), INTERVAL 24 MONTH)
+    AND o.created_date <= CURRENT_DATE('Asia/Ho_Chi_Minh')
+    AND o.status != 'CANCEL'   -- giữ đơn đang xử lý để không nhắc đặt lại thứ vừa đặt
+),
+dong AS (
+  SELECT
+    i.order_id,
+    i.product_id,
+    -- số lượng thực nhận: completed_quantity (= số xuất kho), chưa xuất kho thì lấy số đặt; trừ hàng trả
+    GREATEST(COALESCE(i.completed_quantity, i.outbound_quantity, i.quantity) - COALESCE(i.returned_quantity, 0), 0) AS so_luong,
+    i.price
+  FROM `lakehouse-prod-394907.platinum_buymed_vn.marketplace_prd_order_v2_order_item` AS i
+  WHERE i.created_date >= DATE_SUB(CURRENT_DATE('Asia/Ho_Chi_Minh'), INTERVAL 24 MONTH)
+),
+mua AS (   -- một dòng: một nhà thuốc mua một sản phẩm trong một ngày
+  SELECT d.customer_id, l.product_id, d.ngay_dat,
+         SUM(l.so_luong) AS so_luong, SUM(l.so_luong * l.price) AS thanh_tien
+  FROM don AS d
+  JOIN dong AS l USING (order_id)
+  WHERE l.so_luong > 0
+  GROUP BY d.customer_id, l.product_id, d.ngay_dat
+),
+tham_so AS (
+  SELECT
+    CURRENT_DATE('Asia/Ho_Chi_Minh') AS hom_nay,
+    18  AS so_thang_tinh_nhip,
+    4   AS so_lan_toi_thieu,
+    0.8 AS den_ky_tu,
+    1.5 AS den_ky_den,
+    2.0 AS lau_chua_dat_tu
+),
+lich_su AS (
+  SELECT
+    m.customer_id,
+    m.product_id,
+    COUNT(*)        AS so_lan_mua,
+    MIN(m.ngay_dat) AS lan_dau,
+    MAX(m.ngay_dat) AS lan_cuoi,
+    COUNTIF(m.ngay_dat > DATE_SUB(p.hom_nay, INTERVAL 12 MONTH))                   AS so_lan_12_thang,
+    SUM(IF(m.ngay_dat > DATE_SUB(p.hom_nay, INTERVAL 12 MONTH), m.so_luong, 0))    AS so_luong_12_thang,
+    SUM(IF(m.ngay_dat > DATE_SUB(p.hom_nay, INTERVAL 12 MONTH), m.thanh_tien, 0))  AS gia_tri_12_thang,
+    ARRAY_AGG(m.ngay_dat) AS cac_ngay_dat
+  FROM mua AS m
+  CROSS JOIN tham_so AS p
+  WHERE m.ngay_dat >= DATE_SUB(p.hom_nay, INTERVAL p.so_thang_tinh_nhip MONTH)
+    AND m.ngay_dat <= p.hom_nay
+  GROUP BY m.customer_id, m.product_id
+),
+tin_hieu AS (
+  SELECT
+    l.customer_id,
+    l.product_id,
+    l.so_lan_mua,
+    l.lan_cuoi,
+    DATE_DIFF(p.hom_nay, l.lan_cuoi, DAY) AS ngay_chua_mua,
+    IF(l.so_lan_mua >= 2, DATE_DIFF(l.lan_cuoi, l.lan_dau, DAY) / (l.so_lan_mua - 1), NULL) AS chu_ky_ngay,
+    l.so_lan_12_thang,
+    l.so_luong_12_thang,
+    l.gia_tri_12_thang,
+    -- số ngày có mua trong từng tháng của 12 tháng gần nhất, cách nhau bởi "|", tháng hiện tại ở cuối
+    ARRAY_TO_STRING(ARRAY(
+      SELECT CAST((
+        SELECT COUNT(*) FROM UNNEST(l.cac_ngay_dat) AS d
+        WHERE DATE_TRUNC(d, MONTH) = DATE_SUB(DATE_TRUNC(p.hom_nay, MONTH), INTERVAL k MONTH)
+      ) AS STRING)
+      FROM UNNEST(GENERATE_ARRAY(11, 0, -1)) AS k WITH OFFSET AS vi_tri
+      ORDER BY vi_tri
+    ), '|') AS so_lan_theo_thang,
+    p.hom_nay, p.so_lan_toi_thieu, p.den_ky_tu, p.den_ky_den, p.lau_chua_dat_tu
+  FROM lich_su AS l
+  CROSS JOIN tham_so AS p
+),
+nhom AS (
+  SELECT
+    t.*,
+    SAFE_DIVIDE(t.ngay_chua_mua, t.chu_ky_ngay) AS ty_le_qua_han,
+    CAST(ROUND(t.chu_ky_ngay - t.ngay_chua_mua) AS INT64) AS ngay_den_ky,
+    CASE
+      WHEN t.chu_ky_ngay IS NULL OR t.so_lan_mua < t.so_lan_toi_thieu THEN NULL
+      WHEN t.ngay_chua_mua / t.chu_ky_ngay >= t.lau_chua_dat_tu THEN 'lau_chua_dat'
+      WHEN t.ngay_chua_mua / t.chu_ky_ngay >= t.den_ky_tu AND t.ngay_chua_mua / t.chu_ky_ngay < t.den_ky_den THEN 'den_ky_dat'
+    END AS nhom_goi_y
+  FROM tin_hieu AS t
+),
+goi_y AS (
+  SELECT * FROM (
+    SELECT n.*, 'den_ky_dat' AS loai,
+           ROW_NUMBER() OVER (PARTITION BY n.customer_id ORDER BY n.so_lan_mua DESC, n.ngay_den_ky, n.product_id) AS thu_tu
+    FROM nhom AS n WHERE n.nhom_goi_y = 'den_ky_dat'
+  ) WHERE thu_tu <= 10
+  UNION ALL
+  SELECT * FROM (
+    SELECT n.*, 'lau_chua_dat' AS loai,
+           ROW_NUMBER() OVER (PARTITION BY n.customer_id ORDER BY n.so_lan_mua DESC, n.ngay_chua_mua, n.product_id) AS thu_tu
+    FROM nhom AS n WHERE n.nhom_goi_y = 'lau_chua_dat'
+  ) WHERE thu_tu <= 10
+  UNION ALL
+  SELECT * FROM (
+    SELECT n.*, 'mua_nhieu_nhat' AS loai,
+           ROW_NUMBER() OVER (PARTITION BY n.customer_id ORDER BY n.gia_tri_12_thang DESC, n.so_luong_12_thang DESC, n.product_id) AS thu_tu
+    FROM nhom AS n WHERE n.so_lan_12_thang > 0
+  ) WHERE thu_tu <= 5
+)
+SELECT
+  g.customer_id,
+  g.loai,
+  g.thu_tu,
+  g.product_id,
+  CAST(NULL AS STRING) AS ten_san_pham,   -- bật bằng bảng marketplace_prd_product_v2_product khi đã biết tên cột
+  CAST(NULL AS STRING) AS quy_cach,
+  g.so_lan_mua,
+  ROUND(g.chu_ky_ngay, 1)    AS chu_ky_ngay,
+  g.ngay_chua_mua,
+  g.ngay_den_ky,
+  ROUND(g.ty_le_qua_han, 2)  AS ty_le_qua_han,
+  g.lan_cuoi,
+  g.so_lan_12_thang,
+  g.so_luong_12_thang,
+  g.gia_tri_12_thang,
+  g.so_lan_theo_thang,
+  g.hom_nay AS ngay_tinh
+FROM goi_y AS g

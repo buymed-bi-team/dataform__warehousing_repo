@@ -1,8 +1,24 @@
 config {
-    type: 'view',
+    type: 'incremental',
     schema: "buymed_innovation",
     description: `Voucher in the Vietnam marketplace.`,
-    tags: ['AI_THUOCSI_VN']
+    tags: ['AI_THUOCSI_VN', "innovation_30m", "Weekend"],
+    //uniqueKey: ["order_id", "mg_id"],
+    bigquery: {
+        partitionBy: "DATE(created_time)",
+        clusterBy: ["voucher_code", "channel","customer_id"]
+    },
+}
+
+pre_operations {
+    ${when(
+        incremental(),
+        `     
+            DELETE FROM ${self()}
+            WHERE DATE(created_time) >= DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 1 MONTH);            
+        `
+        )
+    }
 }
 
 WITH 
@@ -28,7 +44,7 @@ WITH
         FROM ${source.platinum}.marketplace_prd_order_v2_order AS a
             , UNNEST(JSON_QUERY_ARRAY(a.redeem_apply_result)) AS r
         WHERE 1=1
-            AND a.created_date >= "2025-01-01"
+            AND a.created_date >= ${when(incremental(), `DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 1 MONTH)`, `"2025-01-01"`)}
             AND a.status <> "CANCEL"
     ),
 
@@ -39,7 +55,8 @@ WITH
             , SUM(SAFE_CAST(JSON_VALUE(v, "$.discount_value") AS FLOAT64)) AS discount_value
         FROM platinum_buymed_vn.accounting_prd_invoice_order_invoice_item
             , UNNEST(JSON_QUERY_ARRAY(extra_props, "$.voucher_details")) AS v
-        WHERE created_date >= "2026-12-10"
+        WHERE 1=1
+            AND created_date >= ${when(incremental(), `DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 1 MONTH)`, `"2026-12-10"`)}
             AND JSON_VALUE(extra_props, "$.fee_type") = "TRADE_DISCOUNT"
         GROUP BY ALL
     ), 
