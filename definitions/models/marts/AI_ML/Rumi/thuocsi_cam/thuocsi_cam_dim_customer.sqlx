@@ -19,6 +19,7 @@ SELECT
     , JSON_VALUE(d.extra_props, "$.name_en") AS customer_district_name
     , JSON_VALUE(p.extra_props, "$.name_en") AS customer_province_name
     , p.region_name AS customer_region_name
+    , customer_segment
 FROM `lakehouse-prod-394907.gold_buymed_cam.dim_customer` AS a
     LEFT JOIN `platinum_buymed_cam.core_prd_master_data_ward` AS w ON w.code = a.ward_code
     LEFT JOIN `platinum_buymed_cam.core_prd_master_data_district` AS d ON d.code = a.district_code

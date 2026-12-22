@@ -2,11 +2,11 @@ config {
     type: 'incremental',
     schema: "buymed_innovation",
     description: `All cancelled orders item in the Vietnam marketplace (including tender orders).`,
-    tags: ['AI_THUOCSI_VN', "innovation_20m", "Weekend"],
+    tags: ['AI_THUOCSI_VN', "innovation_30m", "Weekend"],
     //uniqueKey: ["order_id", "mg_id"],
     bigquery: {
         partitionBy: "DATE(created_time)",
-        clusterBy: ["product_id", "sku_key","seller_class", "channel"]
+        clusterBy: ["product_id", "sku_key","customer_id", "channel"]
     },
 }
 

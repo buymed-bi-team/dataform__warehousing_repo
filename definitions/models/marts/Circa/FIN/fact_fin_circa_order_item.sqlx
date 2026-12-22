@@ -2,16 +2,19 @@ config {
     type: "incremental",
     description: `PIC: Ha.Lekim
     type: incremental
-    refresh for order_item created within 30 days`,
+    refresh for order_item created within 30 day`,
     bigquery: {
         partitionBy: "created_date"
     },
-    tags: ["gold_custom_20m", "custom_1h_past10_out_of_office","23h30","5h30"]
+    tags: ["gold_custom_20m", "custom_1h_past10_out_of_office","23h30","0h30","5h30"],
+    columns:{
+      created_date: "created_date from fact_fin_circa_order"
+    }
 }
 js {
     const start_date =
       //  `date(2024, 01, 01)`
-      ` DATE_SUB(CURRENT_DATE('Asia/Ho_Chi_Minh'), INTERVAL 1 MONTH)`
+      ` DATE_SUB(CURRENT_DATE('Asia/Ho_Chi_Minh'), INTERVAL 30 DAY)`
     const end_date = ` CURRENT_DATE() `
 }
 pre_operations {
@@ -25,44 +28,48 @@ pre_operations {
 }
 
 WITH
-  stg_order_item_v2 as (
+-- staging buymed_circa_v2.order_order_item - start-date sub 1 month
+stg_order_item_v2 as (
     SELECT 
       order_id, 
       id, 
       product_id, 
       sku_code, qr_code, unit_id, unit, seller_code,  type,
       unit_price, 
-      CASE WHEN system_price <=0 THEN NULL ELSE system_price END AS                   system_price, 
-      CASE WHEN platform_price <=0 THEN NULL ELSE platform_price END AS               platform_price, 
-      CASE WHEN promotion_event_code = '' THEN NULL ELSE promotion_event_code END AS  promotion_event_code, 
-      CASE WHEN gift_code = '' THEN NULL ELSE gift_code END AS                        gift_code, 
-      CASE WHEN order_apply_combo_id = '' THEN NULL ELSE order_apply_combo_id END AS  order_apply_combo_id,
+      IF(system_price<=0, null, system_price) system_price, 
+      IF(platform_price<=0, null, platform_price) platform_price, 
+      NULLIF(promotion_event_code,'') promotion_event_code, 
+      NULLIF(gift_code,'') gift_code, 
+      NULLIF(order_apply_combo_id,'') order_apply_combo_id,
       is_drug, is_global_promotion_excluded, promotion_eligible_amount,
       quantity, discount_amount,
       DATETIME(updated_at, "Asia/Ho_Chi_Minh") updated_at,
       DATETIME(sync_at, "Asia/Ho_Chi_Minh") sync_at,
-      created_date
     FROM ${source.circa_os}.order_order_item 
-    ${when(incremental (), `WHERE created_date >= ${start_date}`)}
+    ${when(incremental (), `WHERE created_date >= date_sub(${start_date}, interval 1 month)`)}
     )
+-- staging prd-circa-online.order_order_item - start-date sub 1 month
 , stg_order_item_online as (
   SELECT DISTINCT
     order_code,
     product_id,
     unit,
-    CASE WHEN promotion_event_code = '' THEN NULL ELSE promotion_event_code END AS promotion_event_code,
+    NULLIF(promotion_event_code,'') promotion_event_code,
     discount_amount,
     origin_price,
     price,
     CASE WHEN tag_list like '%deal_1000%' AND price = 1000  THEN TRUE ELSE FALSE END AS is_deal_1k,
   FROM ${ref("fact_fin_circa_online_order_item")}
+  ${when(incremental (), `WHERE created_date >= date_sub(${start_date}, interval 1 month)`)}
   ) 
+-- staging combination order-item, which has created-date from fact-order since start-date
 , stg_order_item as (
   select  
     o.completed_date,
     o.order_code,
     o.pos_id,
     o.type AS order_type,
+    o.created_date,
     v2.* except (promotion_event_code, discount_amount),
     onl.* except (order_code, product_id, unit, promotion_event_code, discount_amount),
     coalesce(onl.promotion_event_code, v2.promotion_event_code) as item_discount_code,
@@ -73,6 +80,7 @@ WITH
   ON o.ref_order_in_platform = onl.order_code 
   AND v2.product_id = onl.product_id 
   AND v2.unit = onl.unit
+  ${when(incremental (), `WHERE o.created_date >= ${start_date}`)}
   )
 , product_master_retail_unit as (
   SELECT product_id, 
@@ -81,11 +89,12 @@ WITH
   FROM buymed_circa_v2.product_master_retail_unit
   GROUP BY ALL
   )
+-- matching item details
 , fact_fin_circa_inventory_allocation as (
   select * 
   from ${ref("fact_fin_circa_inventory_allocation")} 
   WHERE 1=1
-  ${when(incremental (), `AND created_date >= ${start_date}`)}
+  ${when(incremental (), `AND created_date >= date_sub(${start_date}, interval 1 month)`)}
   and type = 'SALE_ORDERED'
   )
 , order_item_matching_detail AS (
@@ -130,9 +139,9 @@ WITH
     *,
     CASE
       WHEN is_deal_1k IS TRUE OR gift_code IS NOT NULL THEN system_price
-      WHEN item_discount_code IS NOT NULL AND order_apply_combo_id IS NULL AND item_discount_amount = 0 THEN system_price
+      WHEN (item_discount_code IS NOT NULL AND order_apply_combo_id IS NULL AND item_discount_amount = 0)
+          OR (order_apply_combo_id IS NOT NULL and combo_discount_amount = 0) THEN system_price
       WHEN item_discount_code IS NOT NULL AND order_apply_combo_id IS NULL THEN unit_price + item_discount_amount
-      WHEN order_apply_combo_id IS NOT NULL and combo_discount_amount = 0 THEN system_price
       WHEN order_apply_combo_id IS NOT NULL
         THEN combo_price*combo_quantity*SAFE_DIVIDE(safe_divide(quantity_po*system_price,
         SUM(quantity_po*system_price) OVER (PARTITION BY order_id, order_apply_combo_id)), quantity_po)

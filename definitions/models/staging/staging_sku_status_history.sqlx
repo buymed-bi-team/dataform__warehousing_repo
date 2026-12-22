@@ -62,7 +62,7 @@ AND ${when(incremental(),
     `created_date >= CURRENT_DATE("+7") - INTERVAL 1 DAY
     --  AND created_time > (SELECT MAX(created_time) FROM ${self()} )
      `
-    ,`created_date >= "2025-01-01"`
+    ,`created_date >= "2024-01-01"`
     )}
 
 QUALIFY status <> LAG(status) OVER (w) OR LAG(status) OVER(w) IS NULL

@@ -1,110 +1,41 @@
 config {
-    type: "incremental",
-    protected:true,
-    tags: ["bq_job"],
-    description: "PIC: minh.luu "
+    type: "table",
+    tags: ["bq_job"]
 }
 
-js {
-    const start_date = `CURRENT_TIMESTAMP() - INTERVAL 5 DAY`
-    const refresh_interval = `INTERVAL 1 DAY`
-}
-
-pre_operations {
-    DECLARE checkpoint_time TIMESTAMP ;
-    SET checkpoint_time = CURRENT_TIMESTAMP() - ${refresh_interval};
-}
 
 WITH base AS (
     SELECT
-        user_email,
-        execution_time AS last_execution_time
-        -- user_name,
+        user_email
+        , MAX(execution_time_vn) AS last_execution_time
+    FROM ${ref("fact_bq_activity")}
+    WHERE DATE(execution_time_vn) >= CURRENT_DATE("+7") - 4
+    GROUP BY ALL
+)
 
-    FROM ${ref(`base_information_schema_job`)} 
-    WHERE 1=1
-    ${ when(
-        incremental(),
-        `AND execution_time >= checkpoint_time`,
-        `AND execution_time >= ${start_date}`
-    )}
-)
-, int_incremental AS (
-    SELECT 
-        user_email,
-        last_execution_time
-    FROM base 
-
-    ${ when(
-        incremental(),
-        `
-        UNION ALL
-        SELECT 
-            user_email,
-            last_execution_time
-        FROM ${self()}
-        `
-    )}
-)
-, int_distinct AS (
-    SELECT 
-        user_email,
-        max(last_execution_time) last_execution_time
-    FROM int_incremental
-    GROUP BY 1
-)
 , base_user AS (
 
-    SELECT i.name, i.team, ARRAY_TO_STRING(i.regexp,"|" ) regexp_pattern
-    FROM UNNEST( [
-        STRUCT('minh.luu' AS name, 'Infra' AS team,     ['minhluu','minh.luu','minh-luu','minh.luugia','minhluugia'] AS regexp),
-        STRUCT('huong.dang',       'BI-core' ,          ['huongdang','huong.dang','huong-dang']),
-        STRUCT('huyen.nguyen',     'BI-core' ,          ['huyennguyen','huyen.nguyen','huyen-nguyen']),
-        STRUCT('nguyen.tran',      'BI-core' ,          ['nguyentran','nguyen.tran','nguyen-tran']),
-        STRUCT('huyen.ngo',        'BI-core' ,          ['huyenngo','huyen.ngo','huyen-ngo']),
-        STRUCT('hau.le',           'BI-fin',            ['haule','hau.le','hau-le']),
-        STRUCT('chien.le',         'BI-growth',         ['chienle','chien.le','chien-le']),
-        STRUCT('thach.nguyenngoc', 'BI-growth',         ['thachnguyen','thach.nguyen','thach-nguyen']),
-        STRUCT('khanh.nguyenhung', 'BI-warehouse',      ['khanhnguyenhung','khanh.nguyenhung','khanh-nguyen-hung','khanh.nguyen','khanh-nguyen']),
-        STRUCT('pakawat.k',        'BI-cam',            ['pakawatk','pakawat.k','pakawat-k']),
-        STRUCT('supeerana.p',      'BI-th',             ['supeeranap','supeerana.p','supeerana-p']),
-        STRUCT('tanawin.b',        'BA-th',             ['tanawinb','tanawin.b','tanawin-b']),
-        STRUCT('duy.nguyenduc',    'BI-warehouse',      ['duy.buymed'])
+    SELECT i.name, i.team, ARRAY_TO_STRING(i.regexp, "|") regexp_pattern
+    FROM UNNEST([
+        STRUCT ('huong.dang' AS name,'BI-core' AS team, ['huongdang','huong.dang','huong-dang'] AS regexp),
+        STRUCT ('nguyen.tran', 'BI-core' , ['nguyentran','nguyen.tran','nguyen-tran']),
+        STRUCT ('huyen.ngo', 'BI-core' , ['huyenngo','huyen.ngo','huyen-ngo']),
+        STRUCT ('hau.le', 'BI-core', ['haule','hau.le','hau-le']),
+        STRUCT ('duy.nguyenduc', 'BI-warehouse', ['duy.buymed'])
     ]) i
 )
 
 SELECT 
     user_email,
     last_execution_time,
-    checkpoint_time AS refresh_time,
-    IF(user_email = "nguyen-tran-service-account@lakehouse-prod-394907.iam.gserviceaccount.com"
-        , "chatbot-rumi-manus-all"
-        , COALESCE(bu.name, SPLIT(LOWER(user_email),"@")[0] )) AS user_name, 
+    COALESCE(bu.name, SPLIT(LOWER(user_email),"@")[0] ) AS user_name, 
     CASE
         WHEN LOWER(user_email) like "%serviceaccount%" AND LOWER(user_email) like "%dataform%"  THEN "Dataform"
         WHEN LOWER(user_email) like "%serviceaccount%" THEN "Service Account"
-        -- WHEN LOWER(user_email) like "%@buymed.com" THEN "User"
         ELSE "User"
     END AS type,
-    -- CASE 
-    --     WHEN LOWER(user_)
-    -- END AS team 
 
 
-FROM int_distinct m
+FROM base m
 LEFT JOIN base_user bu ON  REGEXP_CONTAINS( LOWER(user_email),regexp_pattern  )
 
-post_operations {
-${when(
-    incremental(),
-    `
-    DELETE FROM ${self()}
-    WHERE refresh_time < checkpoint_time;
-    `
-    ,
-    `
-    ALTER TABLE ${self()}
-        ADD PRIMARY KEY (user_email) NOT ENFORCED
-    `
-)}
-}

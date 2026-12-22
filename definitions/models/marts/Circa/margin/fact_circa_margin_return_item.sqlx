@@ -1,19 +1,30 @@
 config {
-    type: "table",
+    type: "incremental",
     description: `fact_circa_margin_return_item
                   PIC: ha.lekim; 
                   model_type: Table ;
                   source: fact_fin_circa_order_item;
-                  schedule: At minute 10 every hour`,
-    tags:  ["gold_custom_20m", "custom_1h_past10_out_of_office","23h30","5h30"],
+                  schedule: At minute 10, 40 every hour. Refresh circa-order-return-item within last 1 month`,
+    tags:  ["gold_custom_20m", "custom_1h_past10_out_of_office","23h30","0h30","5h30"],
     name: "fact_circa_margin_return_item",
-    columns: {
-    }
-    
-    ,bigquery: {
+    bigquery: {
         partitionBy: "created_date"
     }
 }
+js {
+    const start_date =
+      //  `date(2024, 01, 01)`
+      ` DATE_SUB(CURRENT_DATE('Asia/Ho_Chi_Minh'), INTERVAL 1 MONTH)`
+}
+pre_operations {
+  ${when(incremental(),
+  `DELETE
+  FROM
+    ${self()}
+  WHERE
+    created_date >= ${start_date}`
+  )}
+}    
 WITH
 stg_return_item AS (
     select 
@@ -34,6 +45,7 @@ stg_return_item AS (
     LEFT JOIN ${ref("gold_buymed_vn2","circa_cogs_thuocsi_by_po")} p
     ON ri.doc_code = p.po_code
     AND ri.product_id = p.product_id
+    ${when(incremental(), `where ri.created_date >= ${start_date}`)}
     GROUP BY ALL
     )
 select 
@@ -115,8 +127,8 @@ select
     sum(order_discount_order*quantity_po) order_discount_order,
     sum(order_discount_product*quantity_po) order_discount_product,
     sum(voucher_discount_amount) voucher_discount_amount
-    from  ${ref("gold_buymed_vn2","fact_fin_circa_return")} r
-    left join stg_return_item ri
-    on r.return_order_id = ri.return_order_id
+    from  stg_return_item ri
+    LEFT JOIN ${ref("gold_buymed_vn2","fact_fin_circa_return")} r
+    on ri.return_order_id = r.return_order_id
     where r.status = 'COMPLETED'
     GROUP BY ALL
