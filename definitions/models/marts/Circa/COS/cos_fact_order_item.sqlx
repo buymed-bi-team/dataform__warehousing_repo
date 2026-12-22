@@ -24,7 +24,7 @@ js {
 
 pre_operations {
   ${when(incremental(),
-    `DELETE FROM ${self()} WHERE created_date >= ${start_date}`)}
+    `DELETE FROM ${self()} WHERE created_date >= ${start_date} OR created_date IS NULL`)}
 }
 
 WITH base_data AS (
