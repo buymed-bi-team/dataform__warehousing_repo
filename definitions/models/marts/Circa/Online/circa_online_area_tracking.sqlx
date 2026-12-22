@@ -8,7 +8,6 @@ config {
     }
 }
  
- 
  WITH province_area_map AS (
 SELECT province_code
       , code AS area
@@ -134,14 +133,15 @@ FROM platinum_buymed_vn.circa_online_prd_product_sell_area
     AND DATE(o.created_at) >= DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY)
     AND oi.created_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY)
   GROUP BY ALL
-), traffic AS (
-  SELECT DISTINCT product_id
-                  ,COUNT (DISTINCT CASE WHEN event_type = 'product_view' THEN mg_id END ) AS cnt_product_view
-                  ,COUNT (DISTINCT CASE WHEN event_type = 'add_to_cart' THEN mg_id END ) AS cnt_add_to_cart
-  FROM platinum_buymed_vn.circa_online_prd_consumer_tracking_events
-  WHERE DATE(created_time) >= DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY)
-  GROUP BY ALL
 )
+-- , traffic AS (
+--   SELECT DISTINCT product_id
+--                   ,COUNT (DISTINCT CASE WHEN event_type = 'product_view' THEN mg_id END ) AS cnt_product_view
+--                   ,COUNT (DISTINCT CASE WHEN event_type = 'add_to_cart' THEN mg_id END ) AS cnt_add_to_cart
+--   FROM platinum_buymed_vn.circa_online_prd_consumer_tracking_events
+--   WHERE DATE(created_time) >= DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY)
+--   GROUP BY ALL
+-- )
 , cancel_stock AS (
   SELECT
     oi.product_id
@@ -166,7 +166,6 @@ FROM platinum_buymed_vn.circa_online_prd_product_sell_area
   SELECT g.product_id FROM gmv_30d g
 )
 , base AS (
-  -- Mỗi sản phẩm luôn có đủ 3 vùng, không phụ thuộc sell_area
   SELECT
     p.product_id
     , a.area
@@ -185,13 +184,14 @@ SELECT
   , COALESCE(g.gmv_L7D, 0) AS gmv_L7D
   , COALESCE(g.order_L7D,0) AS order_L7D
   , COALESCE(cx.order_cancel_stock_L30D, 0) AS order_cancel_stock_L30D
-  , t.cnt_product_view
-  , t.cnt_add_to_cart
+  -- , t.cnt_product_view
+  -- , t.cnt_add_to_cart
 FROM base b
 LEFT JOIN gold_buymed_vn2.dim_product_online d ON b.product_id = d.product_id
 LEFT JOIN circa_stock cs   ON b.product_id = cs.product_id AND b.area = cs.area
 LEFT JOIN thuocsi_stock ts ON b.product_id = ts.product_id AND b.area = ts.area
 LEFT JOIN gmv_30d g        ON b.product_id = g.product_id  AND b.area = g.area
-LEFT JOIN traffic t ON b.product_id = t.product_id  
+-- LEFT JOIN traffic t ON b.product_id = t.product_id  
 LEFT JOIN cancel_stock cx  ON b.product_id = cx.product_id AND b.area = cx.area
 LEFT JOIN (SELECT DISTINCT product_id, ts_unit, ts_convert_rate FROM gold_buymed_vn2.circa_dim_master_product) td ON b.product_id = td.product_id
+--WHERE b.product_id = 1110
