@@ -52,6 +52,7 @@ SELECT
     DATETIME(o.picking_at, 'Asia/Ho_Chi_Minh') AS picking_at,
     o.delivery_type,
     COALESCE(oo.payment_method,  p.payment_method) payment_method,
+    COALESCE(oo.payment_status, o.payment_status) payment_status,
     o.note,
     coalesce(concat('0', right(oo.customer_phone, 9)), 
         if(e.phone_number LIKE '%000000000%', o.code, concat('0', right(e.phone_number, 9))), 
