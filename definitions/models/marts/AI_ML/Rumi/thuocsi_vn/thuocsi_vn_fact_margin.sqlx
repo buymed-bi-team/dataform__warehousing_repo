@@ -26,14 +26,23 @@ WITH
     fact_order AS ( 
         SELECT
             order_id
-            , shipping_ward_code
-            , channel
+            , CASE
+                WHEN SAFE_CAST(a.customer_ward_code AS INTEGER) > 0 THEN a.customer_ward_code
+                ELSE a.customer_district_code
+            END AS shipping_ward_code
+            , CASE
+                WHEN REGEXP_CONTAINS(TO_JSON_STRING(JSON_VALUE_ARRAY(a.extra_props, '$.customer_tags')), r'\"CIRCA\"|\"CIRCACOS\"|\"CIRCAFOFO\"|\"CIRCAFOCO\"')  THEN 'CIRCA'
+                WHEN a.source = 'brand-portal' AND JSON_VALUE(a.extra_props, "$.brand_code") IN ('Q8HDUVQX', '2E84FW961P', 'PG961P') THEN 'TENDER'
+                WHEN TO_JSON_STRING(JSON_VALUE_ARRAY(a.extra_props, '$.customer_tags')) LIKE '%TENDER%' THEN 'TENDER'
+                WHEN a.source IN ('brand-portal', 'clinic-portal', 'merap', 'merchant') OR customer_id IN (360299, 360439, 375375) THEN 'TENDER'
+                ELSE 'MARKETPLACE'
+            END AS channel
             , customer_id
-            , order_status
-        FROM ${ref("gold_buymed_vn2", "fact_order")}
+            , status AS order_status
+        FROM ${source.platinum}.marketplace_prd_order_v2_order AS a
         WHERE 1=1
-            AND DATE(created_at) >= ${when(incremental(), `DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 2 MONTH)`, `"2025-01-01"`)}
-            AND order_status <> "CANCEL"
+            AND created_date >= ${when(incremental(), `DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 2 MONTH)`, `"2025-01-01"`)}
+            AND status <> "CANCEL"
         UNION ALL
         SELECT
             order_id
