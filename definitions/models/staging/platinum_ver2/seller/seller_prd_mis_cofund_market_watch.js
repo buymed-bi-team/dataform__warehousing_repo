@@ -15,7 +15,7 @@ const model = new main.PlatinumModel(
     }
 );
 model.createIncremental(
-    ["platinum_0h00", "platinum_12h00", "platinum_staging", "seller_prd_mis"],
+    [ "platinum_staging", "seller_prd_mis"],
     {
         has_src_created_date : false,
         ingestCutOffInterval : "INTERVAL 1 MONTH"
