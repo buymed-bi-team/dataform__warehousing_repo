@@ -56,6 +56,9 @@ WITH src AS (
                 , r'^/(dat-thuoc-nhanh|dat-thuoc-theo-toa|tu-van-duoc-si|chat24)$')                THEN 'quick_order_consult'
            ELSE 'other'   -- chính sách, giới thiệu, about-me, family...
        END AS page_type
+       , REGEXP_CONTAINS(LOWER(IFNULL(JSON_VALUE(extra_props, '$.user_agent'), ''))
+       , r'bot|crawl|spider|externalads|externalhit|externalagent|headless|lighthouse|preview|google-agent|googleother|google-inspectiontool|restclient|python|curl')
+                                                                                                   AS is_bot   -- bot Google, Meta, Bing...
     FROM platinum_buymed_vn.circa_online_prd_consumer_tracking_events
      ${when(incremental(),
       `WHERE created_date >= DATE_SUB(CURRENT_DATE('Asia/Ho_Chi_Minh'), INTERVAL 4 DAY)`)}   
@@ -102,6 +105,6 @@ SELECT event_type
        , DATETIME_ADD(last_updated_time, INTERVAL 7 HOUR) AS last_updated_time
 FROM add_phone
 WHERE product_id IS NOT NULL
-    AND customer_phone IS NOT NULL   
+    AND (customer_phone IS NOT NULL OR NOT is_bot)  
     ${when(incremental(),
       `AND DATE(DATETIME_ADD(created_time, INTERVAL 7 HOUR)) >= DATE_SUB(CURRENT_DATE('Asia/Ho_Chi_Minh'), INTERVAL 3 DAY)`)}
