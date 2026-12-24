@@ -1,8 +1,8 @@
 config {
   type: "table",
   schema: "gold_buymed_vn2",
-  name: "circa_online_fact_stock",
-  description: "PIC: huyen.ngo; model_type: Table; schedule: At minute 10 every 1 hour. Tồn kho cửa hàng online Circa kèm tồn Thuocsi của vùng",
+  name: "circa_online_fact_stock_circa",
+  description: "PIC: huyen.ngo; model_type: Table; schedule: At minute 10 every 1 hour. Tồn Circa theo vùng",
   tags: ["custom_1h_past20"]
 }
 
@@ -12,17 +12,11 @@ SELECT province_code
 FROM platinum_buymed_vn.circa_online_prd_product_sell_area
 , UNNEST(JSON_VALUE_ARRAY(province_codes)) AS province_code
 )
-, area_fc_map AS (
-  SELECT * FROM UNNEST([
-    STRUCT('DA_NANG' AS area, 'BD' AS fc_code)  
-    ,STRUCT('HA_NOI', 'HN')
-    ,STRUCT('HO_CHI_MINH', 'BD')
-  ])
-)
 , circa_stock AS (
   SELECT
     p.code AS pos_code
     , p.name AS pos_name
+    , s.is_central_hub
     , i.product_id
     , m.area
     , SUM(i.available_qty) AS stock_base_qty
@@ -48,33 +42,24 @@ FROM platinum_buymed_vn.circa_online_prd_product_sell_area
    ) p ON i.pos_id = p.id
   LEFT JOIN province_area_map m ON p.province = m.province_code
   LEFT JOIN gold_buymed_vn2.circa_dim_master_product td ON i.product_id = td.product_id
-  WHERE p.code IN (
-             SELECT DISTINCT pos_code FROM platinum_buymed_vn.circa_online_prd_consumer_store_v2
-             WHERE status = 'ACTIVE'
-             
-                   )
+  LEFT JOIN platinum_buymed_vn.circa_online_prd_consumer_store_v2 s ON p.code = s.pos_code
+  WHERE s.status = 'ACTIVE'
+       AND i.location_type IN ('SALES'  , 'INBOUND') 
+  -- WHERE p.code IN (
+  --            SELECT DISTINCT pos_code FROM platinum_buymed_vn.circa_online_prd_consumer_store_v2
+  --            WHERE status = 'ACTIVE'
+  --                 --  AND is_central_hub = true
+  --                  )
   GROUP BY ALL
  
 )
-, thuocsi_stock AS (
-  SELECT
-    s.product_id
-    , f.area
-    , SUM(s.available_qty) AS ton_thuocsi
-  FROM gold_buymed_vn2.dim_sku_sales_region_current s
-  LEFT JOIN area_fc_map f ON s.fc_code = f.fc_code
-  WHERE s.sku_system_active = true
-  GROUP BY ALL
-)
 SELECT
-    cs.pos_code                                      
+    cs.pos_code
   , cs.pos_name
-  , COALESCE(cs.area, ts.area) AS area
-  , COALESCE(cs.product_id, ts.product_id) AS product_id
+  , cs.area
+  , cs.product_id
   , td.ts_unit AS unit
   , COALESCE(cs.stock_base_qty, 0) AS stock_base_qty
-  , ROUND(COALESCE(cs.ton_circa, 0)) AS stock_circa     
-  , COALESCE(ts.ton_thuocsi, 0) AS stock_thuocsi      
+  , ROUND(COALESCE(cs.ton_circa, 0), 2) AS stock_circa           
 FROM circa_stock cs
-FULL JOIN thuocsi_stock ts ON cs.product_id = ts.product_id AND cs.area = ts.area
-LEFT JOIN gold_buymed_vn2.circa_dim_master_product td ON COALESCE(cs.product_id, ts.product_id) = td.product_id
+LEFT JOIN (SELECT DISTINCT product_id, ts_unit FROM gold_buymed_vn2.circa_dim_master_product) td ON cs.product_id = td.product_id
