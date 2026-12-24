@@ -1,0 +1,80 @@
+config {
+  type: "table",
+  schema: "gold_buymed_vn2",
+  name: "circa_online_fact_stock",
+  description: "PIC: huyen.ngo; model_type: Table; schedule: At minute 10 every 1 hour. Tồn kho cửa hàng online Circa kèm tồn Thuocsi của vùng",
+  tags: ["custom_1h_past20"]
+}
+
+WITH province_area_map AS (
+SELECT province_code
+      , code AS area
+FROM platinum_buymed_vn.circa_online_prd_product_sell_area
+, UNNEST(JSON_VALUE_ARRAY(province_codes)) AS province_code
+)
+, area_fc_map AS (
+  SELECT * FROM UNNEST([
+    STRUCT('DA_NANG' AS area, 'BD' AS fc_code)  
+    ,STRUCT('HA_NOI', 'HN')
+    ,STRUCT('HO_CHI_MINH', 'BD')
+  ])
+)
+, circa_stock AS (
+  SELECT
+    p.code AS pos_code
+    , p.name AS pos_name
+    , i.product_id
+    , m.area
+    , SUM(i.available_qty) AS stock_base_qty
+    , SAFE_DIVIDE(
+        SUM(i.available_qty),
+        COALESCE(MAX(td.ts_convert_rate), 1)
+      ) AS ton_circa                                
+  FROM gold_buymed_vn2.cos_fact_inventory i
+  LEFT JOIN (
+          SELECT DISTINCT id
+                         , code
+                         , name
+                         , CASE WHEN code = 'POS0087' THEN '62' -- FC Circa – Mỹ Hạnh
+                                WHEN code = 'POS1090' THEN '79' -- Ngọc Vy
+                                WHEN code = 'POS1095' THEN '79' -- Buymed - Nhà thuốc An - HCM
+                                WHEN code = 'POS1094' THEN '79' -- Buymed - Nhà thuốc Bảo Trân - HCM
+                                WHEN code = 'POS1092' THEN '79' -- Buymed - Nhà thuốc Vạn Bảo Tín 9
+                                WHEN code = 'POS1096' THEN '79' -- Nhà thuốc Thiên Ân - HCM=2
+                                WHEN code = 'POS1098' THEN '79' -- Buymed - Nhà thuốc Thiên - HCM
+                                WHEN code ='POS1107' THEN '31'  -- Buymed-Nhà thuốc Thảo Dân
+                                 ELSE province END AS province
+          FROM gold_buymed_vn2.circa_pos_profile
+   ) p ON i.pos_id = p.id
+  LEFT JOIN province_area_map m ON p.province = m.province_code
+  LEFT JOIN gold_buymed_vn2.circa_dim_master_product td ON i.product_id = td.product_id
+  WHERE p.code IN (
+             SELECT DISTINCT pos_code FROM platinum_buymed_vn.circa_online_prd_consumer_store_v2
+             WHERE status = 'ACTIVE'
+             
+                   )
+  GROUP BY ALL
+ 
+)
+, thuocsi_stock AS (
+  SELECT
+    s.product_id
+    , f.area
+    , SUM(s.available_qty) AS ton_thuocsi
+  FROM gold_buymed_vn2.dim_sku_sales_region_current s
+  LEFT JOIN area_fc_map f ON s.fc_code = f.fc_code
+  WHERE s.sku_system_active = true
+  GROUP BY ALL
+)
+SELECT
+    cs.pos_code                                      
+  , cs.pos_name
+  , COALESCE(cs.area, ts.area) AS area
+  , COALESCE(cs.product_id, ts.product_id) AS product_id
+  , td.ts_unit AS unit
+  , COALESCE(cs.stock_base_qty, 0) AS stock_base_qty
+  , ROUND(COALESCE(cs.ton_circa, 0)) AS stock_circa     
+  , COALESCE(ts.ton_thuocsi, 0) AS stock_thuocsi      
+FROM circa_stock cs
+FULL JOIN thuocsi_stock ts ON cs.product_id = ts.product_id AND cs.area = ts.area
+LEFT JOIN gold_buymed_vn2.circa_dim_master_product td ON COALESCE(cs.product_id, ts.product_id) = td.product_id
