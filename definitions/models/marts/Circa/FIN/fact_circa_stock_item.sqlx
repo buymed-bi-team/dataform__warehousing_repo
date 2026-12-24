@@ -10,7 +10,6 @@ config {
 with sale_by_pos_channel as (
     select completed_date,
     pos_code,
-    product_id,
     safe_divide(SUM(if(channel = "ONLINE", gmv,0)), SUM(GMV)) as gmv_online_pct,
     safe_divide(SUM(if(channel = "OFFLINE", gmv,0)), SUM(GMV)) as gmv_offline_pct
     from  ${ref("gold_buymed_vn2", "circa_fact_net_margin")}
@@ -37,7 +36,6 @@ left join ${ref("gold_buymed_vn2","fact_fin_circa_receipt_item")} b on a.po_id =
 left JOIN ${ref("gold_buymed_vn2","circa_pos_profile")}  c on a.pos_id = c.id 
 left join sale_by_pos_channel d 
 on b.completed_date = d.completed_date
-and b.product_id = d.product_id
 and c.pos_code = d.pos_code
 WHERE 1=1
   and a.client_id NOT IN (5,6,7)
