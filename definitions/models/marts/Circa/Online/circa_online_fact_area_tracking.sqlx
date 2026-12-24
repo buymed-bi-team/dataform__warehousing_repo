@@ -32,8 +32,8 @@ FROM platinum_buymed_vn.circa_online_prd_product_sell_area
   LEFT JOIN province_area_map AS m ON dp.province_code = m.province_code
   WHERE o.type = 'ONLINE'
     AND o.status = 'COMPLETED'
-    AND o.created_date >= '2025-01-01'
-    AND oi.created_date >= '2025-01-01'
+    AND o.created_date >= '2026-01-01'
+    AND oi.created_date >= '2026-01-01'
   GROUP BY ALL
 )
 , order_cancel_stock AS (                            
@@ -55,8 +55,8 @@ FROM platinum_buymed_vn.circa_online_prd_product_sell_area
   LEFT JOIN province_area_map AS m ON o.province_code = m.province_code
   WHERE o.status = 'CANCELED'
     AND STARTS_WITH(o.cancel_group, '2.')             -- 2. Hàng hóa / Tồn kho
-    AND o.created_date >= '2025-01-01'
-    AND oi.created_date >= '2025-01-01'
+    AND o.created_date >= '2026-01-01'
+    AND oi.created_date >= '2026-01-01'
   GROUP BY ALL
 )
 , order_all AS (
