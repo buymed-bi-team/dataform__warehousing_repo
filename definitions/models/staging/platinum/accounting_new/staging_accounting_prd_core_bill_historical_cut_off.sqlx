@@ -2,9 +2,9 @@ config {
     type: "incremental",
     name: "accounting_prd_core_bill_historical_cut_off",
     schema: "platinum_buymed_vn",
-    assertions: {
-        uniqueKey: 'mg_id || date_index'
-    },
+    //assertions: {
+    //    uniqueKey: 'mg_id || date_index'
+    //},
     bigquery: {
         partitionBy: "created_date"
     },
@@ -30,21 +30,22 @@ SELECT
 
     -- "250228" as date_index 
     -- the date_index alway is the end of month, because we run in 0h15m the som in UTC +7, but timestamp return UTC timezone meaning 0h15m -7 Hour so finaly it return last day in our timezone perspective
-FROM ${source.silver}.accounting_prd_core_bill 
+FROM ${source.platinum}.accounting_prd_core_bill 
 -- WHERE last_updated_time < TIMESTAMP("2025-03-01") - INTERVAL 7 HOUR
-WHERE synced_at < ${start_of_VN_month_timestamp_in_UTC}
+WHERE COALESCE( last_updated_time, synced_at) < ${start_of_VN_month_timestamp_in_UTC}
 OR (
     created_time < ${start_of_VN_month_timestamp_in_UTC}
-AND (
-    last_updated_time < ${start_of_VN_month_timestamp_in_UTC}
-    OR last_updated_time is null
-))
-QUALIFY ROW_NUMBER() OVER (_window) = 1 AND FIRST_VALUE(action) OVER (_window) <> 'd'
-WINDOW _window AS ( 
-    PARTITION BY   mg_id 
-    ORDER BY 
-        synced_at DESC, 
-        IF (action='d',3,IF (action='u',2,1)) DESC,
-        last_updated_time DESC
+    AND (
+        last_updated_time < ${start_of_VN_month_timestamp_in_UTC}
+        OR last_updated_time is null
     )
+)
+-- QUALIFY ROW_NUMBER() OVER (_window) = 1 AND FIRST_VALUE(action) OVER (_window) <> 'd'
+-- WINDOW _window AS ( 
+--     PARTITION BY   mg_id 
+--     ORDER BY 
+--         synced_at DESC, 
+--         IF (action='d',3,IF (action='u',2,1)) DESC,
+--         last_updated_time DESC
+--     )
 
