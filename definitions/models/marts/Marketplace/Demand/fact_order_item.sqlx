@@ -93,6 +93,7 @@ cte_order_item as (
     FROM ${source.platinum}.marketplace_prd_order_v2_order_item as oi
     where
         created_date >= (select DATE(start_date) from cte_date)
+        AND created_time IS NOT NULL
 ),
 
 cte_combo_item as (
@@ -284,7 +285,9 @@ final AS (
 
 
 SELECT 
-    oi.*
+    oi.* EXCEPT(created_at, created_date)
+    , o.created_at
+    , DATE(o.created_at) AS created_date
     , CONCAT(product_id, "_", seller_code) AS sku_key
     , o.shipping_province_code AS province_code
     , o.sales_region_code
