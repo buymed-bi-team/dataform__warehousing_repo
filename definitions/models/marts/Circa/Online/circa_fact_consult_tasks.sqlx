@@ -1,0 +1,60 @@
+config {
+  type: "table"
+  , schema: "gold_buymed_vn2"
+  , name: "circa_fact_chat_consult_task"
+  , description: "Circa Chat - yêu cầu tư vấn dược sĩ"
+  , bigquery: {
+      partitionBy: "created_date"
+    }
+   , tags: ["custom_1h_past20"]
+}
+
+WITH test_account AS (
+
+  SELECT * FROM UNNEST([
+    STRUCT('1019492' AS requester_id, 'Toàn Mai - dev' AS note)
+    , ('1194163', 'Dev / Minh tester')
+    , ('1056423', 'Huyền - CS nội bộ')
+    , ('1175411', 'Nguyễn Minh Phúc - nội bộ')
+    , ('1143446', 'Nhi - DS Yến Nhi')
+    , ('1021281', 'Ngân - DS Trúc Ngân')
+   -- , ('1184261', 'Đặng Kim Anh - DS')
+  ])
+)
+  , base_data AS (
+     SELECT DISTINCT task_id
+      , origin_session_id
+      , JSON_VALUE(t.extra_props, '$.order_id') AS order_id
+      , source
+      , audience
+      , contact_phone
+      , contact_name
+      , requester_id
+      , transferred_by
+      , NULLIF(TRIM(symptom_text), '') AS symptom_text
+      , first_message
+      , t.status
+      , close_reason
+      , pending_checkout
+      , ARRAY( SELECT JSON_VALUE(x) FROM UNNEST(JSON_QUERY_ARRAY(offered_store_ids)) AS x) AS offered_store_ids
+      , IF(t.claimed_store_id = 'TEAM_ECOM', 'TEAM_ECOM', cs.display_code) AS claimed_store_code
+      , IF(t.claimed_store_id = 'TEAM_ECOM', 'Dược sĩ Circa (Online)', cs.name) AS claimed_store_name
+      , cs.pos_code
+      , pp.province_name
+      , pp.district_name
+      , claimed_pharmacist_name
+      , DATETIME_ADD(t.created_at, INTERVAL 7 HOUR) created_at  --Thời gian yêu cầu được tạo 
+      , DATE(DATETIME_ADD(t.created_at, INTERVAL 7 HOUR)) created_date
+      , DATETIME_ADD(t.claimed_at, INTERVAL 7 HOUR) claimed_at -- Cửa hàng nhận tin 
+      , DATETIME_ADD(t.first_reply_at, INTERVAL 7 HOUR) first_reply_at --  thời gian cửa hàng trả lời tin nhắn 
+      , DATETIME_ADD(t.closed_at, INTERVAL 7 HOUR) closed_at -- Đóng ca
+
+    FROM platinum_buymed_vn.circa_chat_consult_tasks t
+    LEFT JOIN platinum_buymed_vn.circa_online_prd_consumer_store_v2 AS cs ON CAST(cs.store_id AS STRING) = t.claimed_store_id
+    LEFT JOIN gold_buymed_vn2.circa_pos_profile AS pp ON pp.id = cs.pos_id 
+    WHERE NOT REGEXP_CONTAINS(requester_id,'test' ) 
+          AND requester_id NOT IN (SELECT DISTINCT requester_id FROM test_account )
+  )
+
+  SELECT *  FROM base_data
+  GROUP BY ALL

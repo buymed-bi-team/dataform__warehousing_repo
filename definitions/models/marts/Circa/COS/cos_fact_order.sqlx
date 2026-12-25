@@ -64,14 +64,15 @@ SELECT DISTINCT
      ,o.delivery_amount
     ,o.client_id
     ,o.payment_method
-    ,m.province_name AS store_province_name
+    ,p.province_name AS store_province_name
+  
 FROM ${source.circa_os}.order_order o
 LEFT JOIN ${source.ref}.cos_return_completed rt ON o.code = rt.order_code
 LEFT JOIN ${source.ref}.circa_pos_profile p ON o.pos_id = p.id AND o.client_id = p.client_id
 LEFT JOIN (SELECT * FROM ${source.circa_os}.order_order_gift
       QUALIFY ROW_NUMBER() OVER (PARTITION BY order_code, gift_id,gift_code, pos_id ORDER BY created_at DESC) = 1) g ON o.code = g.order_code
 LEFT JOIN ${source.circa_os}.entity_entity en ON o.created_by = en.id AND o.client_id = en.client_id 
-LEFT JOIN gold_buymed_vn2.dim_geo_location m ON p.district = m.district_code AND p.province = m.province_code AND p.ward = m.ward_code
+-- LEFT JOIN gold_buymed_vn2.dim_geo_location m ON p.district = m.district_code AND p.province = m.province_code AND p.ward = m.ward_code
 WHERE o.type <> 'RETURN'
   AND o.status <> 'PENDING'
   AND p.id IS NOT NULL
@@ -100,14 +101,16 @@ SELECT  TIMESTAMP_ADD(CURRENT_TIMESTAMP(), INTERVAL 7 HOUR) AS transformed_at
         ,CASE WHEN o.channel = 'O2O' AND is_split_payment = 'true' THEN i.secondary_pay_amount 
         ELSE NULL END AS secondary_pay_amount
        ,e.title
-      --  ,concat(o.pos_code, "_", FORMAT_DATE('%Y-%m', o.completed_date)) as target_id
-      --  ,concat(FORMAT_DATE('%Y-%m', coalesce(o.completed_date,o.created_date)), "_", o.pos_code,"_", n.email) as  ym_emp_pos
-      --  ,concat(FORMAT_DATE('%Y-%m', coalesce(o.completed_date,o.created_date)), "_", n.email) as  ym_emp
-      --  ,concat(o.pos_code,"_", o.updated_by) as emp_pos_id  
        ,concat(o.updated_by,"_", o.client_id) as updated_by_client_id
        ,e.gender 
+       ,UPPER(TRIM(JSON_VALUE(e.tags, '$[0]')))                        AS tag
+       ,SAFE_CAST(SUBSTR(CAST(e.date_of_birth AS STRING), 1, 10) AS DATE) AS dob
+       , DATE_DIFF(CURRENT_DATE('Asia/Ho_Chi_Minh'), dob, YEAR)
+        - IF(FORMAT_DATE('%m%d', CURRENT_DATE('Asia/Ho_Chi_Minh')) < FORMAT_DATE('%m%d', dob), 1, 0)  AS age
+       , CASE WHEN i.order_channel = 'ecom' THEN 'ecom' ELSE 'normal' END AS order_channel
+      -- ,SAFE_CAST(SUBSTR(CAST(m.date_of_birth AS STRING), 1, 10) AS DATE) AS dob
 FROM base_data o
-LEFT JOIN ${source.ref}.circa_online_order i ON o.reference_order_in_platform = i.order_code
+LEFT JOIN ${ref("circa_online_order")} i ON o.reference_order_in_platform = i.order_code
 LEFT JOIN ${source.circa_os}.entity_customer e ON o.entity_id = e.id 
 LEFT JOIN ${source.circa_os}.entity_entity n ON o.updated_by = n.id AND o.client_id = n.client_id
 ), clean_phone AS (
@@ -133,8 +136,8 @@ FROM (
 ) t
 )
 
-SELECT a.*
-       ,b.customer_phone_cleaned
+SELECT a.* EXCEPT(dob)
+       , COALESCE(b.customer_phone_cleaned, customer_phone) AS customer_phone_cleaned
         ,CASE
              WHEN customer_phone_cleaned IS NULL THEN TRUE
              WHEN status NOT IN ('COMPLETED', 'COMPLETE_SHIPPING') THEN FALSE

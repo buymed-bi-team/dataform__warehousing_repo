@@ -1,240 +1,150 @@
 config {
-    type: "incremental", 
+    type: "view", 
     description: 
         `
-        Sales Price, Purchase Price, Price after rebate of MEDX's Products in each Order (for calculating margin)
+        Margin
         PIC: nguyen.tran; 
         Type: Table; 
         Refresh Schedule: hourly;
-        Source: 
-            ${source.ref}.fact_outbound_item,
-            ${source.ref}.fact_order_item,
-            ${source.ref}.fact_po_item,
-            ${source.ref}.fact_vendor_bill_item,
-            ${source.ref}.fact_price_after_rebate,
         `,
-    columns: {
-    },
-    tags: ["custom_2h_past10", "MARKETPLACE"],
-    bigquery: {
-        partitionBy: "DATE(created_at)",
-        clusterBy: ["sku_code", "product_id"]
-    }
-
-}
-
-pre_operations {
-    ${when(
-        incremental(),
-        `     
-            DELETE FROM ${self()}
-            WHERE DATE(created_at) >=  DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 2 MONTH);
-            DELETE FROM ${self()}
-            WHERE DATE(created_at) <  DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 12 MONTH);
-            
-        `
-        )
-    }
 }
 
 WITH
-    cte_date AS (
-        SELECT DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), ${when(incremental(),'INTERVAL 2 MONTH','INTERVAL 12 MONTH')}) AS target_date    
-    )
-    
-    , outbound_item AS (
+    fact_order AS (
         SELECT
-            a.mg_id
-            , a.order_id
-            , a.created_at
-            , a.customer_id
-            , a.sku_bom_code AS sku_code
-            , a.product_bom_id AS product_id
-            , a.seller_code
-            , a.outbound_quantity
-            , a.po_code
-            , DATE(TIMESTAMP_ADD(b.outbound_time, INTERVAL 7 HOUR)) AS outbound_date
-            , seller_class
-            , a.lot
-            , a.exp_date
-        FROM (
-            SELECT * FROM ${ref('fact_outbound_item')}
-            WHERE DATE(created_at) >= (SELECT target_date FROM cte_date)
-        ) AS a
-            LEFT JOIN (
-                SELECT *
-                FROM ${ref('platinum_buymed_vn','warehouse_prd_core_delivery_order')}
-                WHERE created_date >= (SELECT target_date FROM cte_date)
-            ) AS b 
-                ON a.do_code = b.delivery_order_code
-    )
+            order_id
+            , shipping_ward_code
+            , channel
+            , customer_id
+            , order_status
+        FROM ${ref("gold_buymed_vn2", "fact_order")}
+        WHERE 1=1
+            AND DATE(created_at) >= "2025-01-01"
+            AND order_status <> "CANCEL"
+        UNION ALL
+        SELECT
+            order_id
+            , CASE
+                WHEN SAFE_CAST(a.ward_code AS INTEGER) > 0 THEN a.ward_code
+                ELSE a.district_code
+            END AS shipping_ward_code
+            , 'TENDER' AS channel
+            , 1000000 + receiver_id
+            , status
+        FROM ${source.platinum}.tender_prd_core_tender_orders AS a
+            LEFT JOIN ${ref("gold_buymed_vn2", "dim_province")} AS p ON a.province_code = p.province_code
+        WHERE 1=1
+            AND created_date >= "2025-01-01"
+            AND status <> "CANCELLED"
+    ),
 
-    , order_item AS (
+    margin AS (
         SELECT
-            oi.mg_id
-            , oi.order_id
-            , oi.sku_code
-            , oi.product_id
-            , oi.sales_price AS unit_price
-            , oi.item_type
-            , oi.seller_price
-            , oi.seller_revenue
-            , oi.sku_key_sales_region_code
-            , oi.fc_code
-            , seller_revenue * 
-                (1 - ( c.fulfillment_fee_percent + c.sale_fee_percent + 1+ IF(s.supplier_type IN ("MARKET", "BIZ_HOUSEHOLD"), 1.5, 0) ) / 100
-                ) 
-              AS seller_received_amount
-            , seller_revenue * c.fulfillment_fee_percent / 100 AS seller_fulfillment_fee
-            , seller_revenue * c.sale_fee_percent / 100 AS seller_sale_fee
-            , seller_revenue * IF(s.supplier_type IN ("MARKET", "BIZ_HOUSEHOLD"), 1.5, 0) / 100 AS seller_tax
-            , sku_orignal_key
-            , oi.sales_region_code
-        FROM ${ref('fact_order_item')} AS oi
-            LEFT JOIN ${ref('dim_product')} AS p 
-                ON oi.product_id = p.product_id
-            -- LEFT JOIN ${source.platinum}.marketplace_prd_product_v2_seller_category_level AS c
-            --     ON oi.sku_level = c.level 
-            --     AND p.product_category_code = JSON_VALUE(c.extra_props, '$.category_code')
-            LEFT JOIN ${ref('dim_supplier')} AS s
-                ON s.supplier_code = oi.seller_code
-            LEFT JOIN (
-                SELECT
-                    mg_id
-                    , SAFE_CAST(JSON_VALUE(p, "$.product_id") AS INT64) AS product_id
-                    , SAFE_CAST(JSON_VALUE(p, "$.fulfillment_fee_percent") AS FLOAT64) AS fulfillment_fee_percent
-                    , SAFE_CAST(JSON_VALUE(p, "$.sale_fee_percent") AS FLOAT64) AS sale_fee_percent
-                FROM ${source.platinum}.marketplace_prd_order_v2_order_item
-                    , UNNEST(JSON_QUERY_ARRAY(extra_props, "$.product_fees")) AS p
-                WHERE 1=1
-                    AND created_date >= (SELECT target_date FROM cte_date)
-                    AND created_date >= "2025-04-01"
-            ) AS c ON oi.mg_id = c.mg_id AND oi.product_id = c.product_id
-        WHERE DATE(oi.created_at) >= (SELECT target_date FROM cte_date)
-    )
-
-    , po_price AS (
-        SELECT
-            DATE(created_time) AS po_created_date
+            created_date
+            , order_id
+            -- , seller_class
+            , CONCAT(sub_product_id, "_", seller_code, "_", fc_code) AS sku_key
+            , sub_product_id AS product_id
+            , seller_code
             , po_code
-            , product_id
-            , REGEXP_REPLACE(sku, r'MEDX-HN', 'MEDX') AS sku_code
-            , fc_code
-            , avg_unit_price AS po_purchase_price
-            , vendor_code
-            , line_manager_combine
-            , ARRAY_AGG(DISTINCT FLOOR(unit_price)) AS list_unit_price
-        FROM ${ref('fact_po_item')}
+            , SUM(outbound_quantity * (price - COALESCE(rebate,0))) AS profit
+            , SUM(outbound_quantity * rebate) AS cogs_after_rebate
+            , SUM(outbound_quantity * price) AS total_price
+        FROM gold_buymed_vn2.fact_order_item_margin_internal_outbound
+        WHERE created_date >= "2025-01-01"
         GROUP BY ALL
-    )
-
-    , vendor_bill_price AS (
+        UNION ALL
         SELECT
-            po_code
-            , product_id
-            , REGEXP_REPLACE(sku_code, r'MEDX-HN', 'MEDX') AS sku_code
-            , fc_code
-            , price_unit_vat AS vb_purchase_price
-        FROM ${ref('fact_vendor_bill_item')} 
-        GROUP BY ALL
-    )
-
-    , vb_prev_month AS (
-        SELECT
-            FORMAT_DATE("%Y-%m", issued_date) AS ym_issued
-            , product_id
-            , sku_code
-            , IFNULL(SAFE_DIVIDE(SUM(total_amount), SUM(quantity)), 0) AS avg_vb_price
-        FROM ${ref('fact_vendor_bill_item')} 
-        GROUP BY 1, 2, 3
-    )
-
-    , price_after_rebate AS (
-        SELECT
-            rebate_date
+            created_date
+            , order_id
+            -- , a.seller_class
+            , CONCAT(a.product_id, "_", SPLIT(item_code, ".")[SAFE_OFFSET(0)], "_", COALESCE(NULLIF(a.warehouse_code, "TA"), "BD")) AS sku_key
             , a.product_id
-            , fc_code
-            , vendor_code
-            , price_after_rebate
-            , price_after_rebate_with_adhoc_promotion
-            , contract_price_code
-            , price_contract
-            , MAX(COALESCE(price_after_rebate_with_adhoc_promotion, price_after_rebate)) OVER
-                (PARTITION BY fc_code, vendor_code, product_id, FORMAT_DATE("%Y-%m", rebate_date)) AS highest_price_of_month
-        FROM ${ref('fact_price_after_rebate')} AS a
-    )
-
-    , margin AS (
+            , SPLIT(item_code, ".")[SAFE_OFFSET(0)] AS seller_code
+            , po_code
+            , SUM(outbound_quantity * (price - COALESCE(purchase_price,0))) AS profit
+            , SUM(outbound_quantity * purchase_price) AS cogs_after_rebate
+            , SUM(outbound_quantity * price)
+        FROM gold_buymed_vn2.fact_order_item_margin_tayau_outbound AS a
+            -- LEFT JOIN ${ref('gold_buymed_vn2','dim_sku')} AS b ON LEFT(a.item_code, LENGTH(a.item_code) -2) = b.sku_code
+        WHERE created_date >= "2025-01-01"
+        GROUP BY ALL
+        UNION ALL
         SELECT
-            ob.mg_id
-            , ob.created_at
-            , ob.outbound_date
-            , ob.order_id
-            , ob.customer_id
-            , ob.sku_code
-            , ob.product_id
-            , ob.seller_code
-            , oi.unit_price
-            , ob.outbound_quantity
-            , ob.po_code
-            , p.po_purchase_price
-            , v.vb_purchase_price
-            , COALESCE(
-                v.vb_purchase_price
-                , p.po_purchase_price
-                , vpm.avg_vb_price
-                , oi.seller_price
-            ) AS purchase_price
-            , r.price_after_rebate
-            , r.price_after_rebate_with_adhoc_promotion
-            , COALESCE(
-                r.price_after_rebate_with_adhoc_promotion
-                , r.price_after_rebate
-                , r.highest_price_of_month
-                , v.vb_purchase_price
-                , p.po_purchase_price
-                , vpm.avg_vb_price
-                , oi.seller_received_amount
-                , oi.seller_revenue
-            ) AS final_price_after_rebate
-            , oi.item_type
-            , oi.sku_key_sales_region_code
-            , p.line_manager_combine
-            , oi.fc_code
-            , ob.seller_class
-            , oi.sku_orignal_key AS sku_key_original
-            , oi.sales_region_code
-            , oi.seller_fulfillment_fee
-            , oi.seller_sale_fee
-            , oi.seller_tax
-            , ob.lot
-            , ob.exp_date
-        FROM outbound_item AS ob
-            LEFT JOIN order_item AS oi 
-                ON ob.mg_id = oi.mg_id AND ob.sku_code = oi.sku_code
-            LEFT JOIN ${ref('fact_order')} AS o 
-                ON ob.order_id = o.order_id
-            LEFT JOIN vendor_bill_price AS v
-                ON v.po_code = ob.po_code AND v.sku_code = ob.sku_code
-            LEFT JOIN po_price AS p 
-                ON p.po_code = ob.po_code AND p.sku_code = ob.sku_code
-            LEFT JOIN vb_prev_month AS vpm 
-                ON vpm.sku_code = ob.sku_code
-                AND FORMAT_DATE("%Y-%m", DATE_SUB(ob.outbound_date, INTERVAL 1 MONTH)) = vpm.ym_issued
-            LEFT JOIN price_after_rebate AS r
-                ON r.product_id = ob.product_id
-                AND r.vendor_code = p.line_manager_combine
-                AND r.fc_code = p.fc_code
-                AND r.rebate_date = p.po_created_date
-                AND FLOOR(r.price_contract) IN UNNEST(p.list_unit_price)
-                -- AND FLOOR(r.price_after_rebate_with_adhoc_promotion) <= FLOOR(COALESCE(v.vb_purchase_price, NULLIF(p.po_purchase_price, 0)))
-        WHERE 
-            o.order_status <> 'CANCEL'
+            a.created_date
+            , a.order_id
+            -- , seller_class
+            , CONCAT(a.product_id, "_", a.seller_code, "_", a.fc_code) AS sku_key
+            , a.product_id
+            , a.seller_code
+            , SAFE_CAST(NULL AS STRING)
+            , (a.buyer_fee + (a.price - a.buyer_fee) * (fulfillment_rate + listing_rate + 0.01)) * outbound_quantity AS profit
+            , (a.price - a.buyer_fee) * (1 - fulfillment_rate - listing_rate - 0.01) * outbound_quantity AS cogs_after_rebate
+            , a.price * outbound_quantity AS total_price
+        FROM gold_buymed_vn2.fact_order_item_margin_seller_outbound AS a
+        WHERE 1=1
+            AND a.created_date >= "2025-01-01"
     )
 
+    , voucher_internal AS (
+        SELECT
+            order_id
+            , CONCAT(main_product_id, SPLIT(item_code, ".")[SAFE_OFFSET(0)]) AS product_seller_code
+            , SUM(voucher_order_discount) AS voucher_order_discount
+            , SUM(voucher_product_discount) AS voucher_product_discount
+        FROM gold_buymed_vn2.fact_order_item_margin_internal_voucher
+        WHERE 1=1
+            AND main_product_id = product_id
+        GROUP BY ALL
+    )
+    , voucher_internal_combo AS (
+        SELECT
+            order_id
+            , CONCAT(main_product_id, SPLIT(item_code, ".")[SAFE_OFFSET(0)]) AS product_seller_code
+            , SUM(voucher_order_discount) AS voucher_order_discount
+            , SUM(voucher_product_discount) AS voucher_product_discount
+        FROM gold_buymed_vn2.fact_order_item_margin_internal_voucher
+        WHERE 1=1
+            AND main_product_id <> product_id
+        GROUP BY ALL
+    )
+    , voucher_external AS (
+        SELECT
+            order_id
+            , CONCAT(product_id, SPLIT(item_code, ".")[SAFE_OFFSET(0)]) AS product_seller_code
+            , SUM(voucher_order_discount) AS voucher_order_discount
+            , SUM(voucher_product_discount) AS voucher_product_discount
+        FROM gold_buymed_vn2.fact_order_item_margin_seller_voucher
+        WHERE 1=1
+        GROUP BY ALL
+    ),
+
+    net_margin AS (
+        SELECT
+            m.*
+            , COALESCE(vi.voucher_order_discount, vic.voucher_order_discount, ve.voucher_order_discount, 0) AS voucher_order_discount
+            , COALESCE(vi.voucher_product_discount, vic.voucher_product_discount, ve.voucher_product_discount, 0) AS voucher_product_discount
+        FROM margin AS m
+            LEFT JOIN voucher_internal AS  vi ON m.order_id = vi.order_id AND CONCAT(m.product_id, m.seller_code) = vi.product_seller_code
+            LEFT JOIN voucher_internal_combo AS  vic ON m.order_id = vic.order_id AND CONCAT(m.product_id, m.seller_code) = vic.product_seller_code
+            LEFT JOIN voucher_external AS ve ON m.order_id = ve.order_id AND CONCAT(m.product_id, m.seller_code) = ve.product_seller_code
+        GROUP BY ALL
+    )
 
 SELECT
-    *
-FROM margin
-WHERE po_code NOT IN ("POHN762060", "PO762062")
-
+    a.* EXCEPT(voucher_order_discount, voucher_product_discount)
+    , voucher_order_discount + voucher_product_discount AS voucher_discount
+    , profit - voucher_order_discount - voucher_product_discount AS net_profit
+    , o.channel
+    , o.customer_id
+    , o.order_status
+    , g.ward_name
+    , g.district_name
+    , g.province_name
+    , g.region_name
+    , g.urban_rural
+    , g.fc_code
+FROM net_margin AS a
+    LEFT JOIN fact_order AS o ON a.order_id = o.order_id
+    LEFT JOIN ${ref("gold_buymed_vn2", "dim_geo_location")} AS g ON o.shipping_ward_code = g.location_code
+WHERE o.order_id IS NOT NULL

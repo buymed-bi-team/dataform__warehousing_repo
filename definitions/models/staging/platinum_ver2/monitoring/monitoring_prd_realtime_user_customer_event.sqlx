@@ -11,7 +11,7 @@ config {
 }
   WITH silver AS (
     SELECT
-      key,mg_id,account_id,day_version,start_time,total_time_seconds,sync_version,created_time,customer_id,end_time,last_updated_time,province_code,synced_at,extra_props,action,ingest_time,
+      key, mg_id, last_updated_time, customer_id, version, account_id, created_time, hour_event, synced_at, extra_props, action, ingest_time,
       
         CASE
             WHEN created_time IS NOT NULL THEN DATE(DATETIME(created_time, 'Asia/Ho_Chi_Minh'))
@@ -19,7 +19,7 @@ config {
         END
      created_date,
       CAST(null as datetime) 
-    FROM silver_buymed_vn.monitoring_prd_realtime_user_customer_session_v3
+    FROM silver_buymed_vn.monitoring_prd_realtime_user_customer_event
     WHERE ingest_time >= CURRENT_TIMESTAMP() - INTERVAL 1 DAY
     QUALIFY ROW_NUMBER() OVER (_window) = 1 
           AND ingest_time >= CURRENT_TIMESTAMP() - INTERVAL 16 HOUR
@@ -33,10 +33,10 @@ config {
           ,last_updated_time DESC)
   ), platinum AS (
     SELECT 
-      key,mg_id,account_id,day_version,start_time,total_time_seconds,sync_version,created_time,customer_id,end_time,last_updated_time,province_code,synced_at,extra_props,action,ingest_time,
+      key, mg_id, last_updated_time, customer_id, version, account_id, created_time, hour_event, synced_at, extra_props, action, ingest_time,
       created_date,
       platinum_refresh
-    FROM ${ref(`platinum_buymed_vn__stg`, `monitoring_prd_realtime_user_customer_session_v3`)}
+    FROM ${ref(`platinum_buymed_vn__stg`, `monitoring_prd_realtime_user_customer_event`)}
   )
   SELECT p.*
   FROM platinum p

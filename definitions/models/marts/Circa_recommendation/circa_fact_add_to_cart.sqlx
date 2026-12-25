@@ -17,103 +17,114 @@ pre_operations {
       'Asia/Ho_Chi_Minh'
     ) >= DATE_SUB(
       CURRENT_DATE('Asia/Ho_Chi_Minh'),
-      INTERVAL 10 DAY
+      INTERVAL 2 DAY
     );
 
   `)}
 
 }
-
 WITH unit AS (
-
     SELECT DISTINCT
-        product_id,
-        JSON_VALUE(unit, '$.unit_name') AS unit_name,
-        CAST(JSON_VALUE(unit, '$.value') AS INT64) AS unit_value
-
-    FROM
-        platinum_buymed_vn.circa_online_prd_product_product t,
-        UNNEST(JSON_EXTRACT_ARRAY(t.retail_units)) AS unit
-
+         product_id
+        ,JSON_VALUE(unit, '$.unit_name') AS unit_name
+        ,CAST(JSON_VALUE(unit, '$.value') AS INT64) AS unit_value
+    FROM platinum_buymed_vn.circa_online_prd_product_product t
+    ,UNNEST(JSON_EXTRACT_ARRAY(t.retail_units)) AS unit
     WHERE JSON_VALUE(unit, '$.is_default') = 'true'
       AND JSON_VALUE(unit, '$.status') = 'ACTIVE'
-
 )
-, base_data AS (
 
+,events AS (
     SELECT
-        t.* EXCEPT(
-            customer_phone,
-            extra_props
-        ),
-
-        JSON_VALUE(
-            t.extra_props,
-            '$.unit'
-        ) AS unit,
-
-        FIRST_VALUE(
-            t.customer_phone IGNORE NULLS
-        ) OVER (
-            PARTITION BY t.session_id
-            ORDER BY t.created_time
-            ROWS BETWEEN UNBOUNDED PRECEDING
-                     AND UNBOUNDED FOLLOWING
-        ) AS customer_phone  -- huyen.ngo
-
-    FROM platinum_buymed_vn.circa_online_prd_consumer_tracking_events t
-    WHERE
-        t.created_date >= DATE_SUB(
-            CURRENT_DATE('Asia/Ho_Chi_Minh'),
-            INTERVAL 10 DAY
-        )
-
+         session_id
+        ,created_time
+        ,created_date
+        ,event_type
+        ,product_id
+        ,quantity
+        ,customer_phone
+        ,IF(event_type = 'add_to_cart', JSON_VALUE(extra_props, '$.unit'), NULL) AS unit
+    FROM platinum_buymed_vn.circa_online_prd_consumer_tracking_events
+    WHERE created_date >= DATE_SUB(CURRENT_DATE('Asia/Ho_Chi_Minh'), INTERVAL 3 DAY)
 )
-, final_data AS (
 
+,visit AS (
     SELECT
-        t.* EXCEPT(quantity)
-        , CAST(
-            CASE
+        *
+        ,COUNTIF(gap_sec > 1800) OVER (
+            PARTITION BY session_id
+            ORDER BY created_time
+            ROWS UNBOUNDED PRECEDING
+        ) AS visit_no
+    FROM (
+        SELECT
+            *
+            ,TIMESTAMP_DIFF(
+                created_time
+                ,LAG(created_time) OVER (
+                    PARTITION BY session_id
+                    ORDER BY created_time
+                )
+                ,SECOND
+            ) AS gap_sec
+        FROM events
+    )
+)
 
-                WHEN t.unit IS NOT NULL
-                THEN
-                    t.quantity
-                    * COALESCE(bu.convert_rate, 1)
-
-                WHEN t.unit IS NULL
-                THEN
-                    SAFE_DIVIDE(
-                        t.quantity,
-                        COALESCE(u.unit_value, 1)
-                    )
-
-            END
-        AS INT64) AS quantity
-    FROM base_data t
-    LEFT JOIN gold_buymed_vn2.circa_dim_retail_unit bu ON t.unit IS NOT NULL
-        AND t.product_id = bu.product_id
-        AND LOWER(t.unit) = LOWER(bu.convert_unit)
-    LEFT JOIN unit u ON t.unit IS NULL
-        AND t.product_id = u.product_id
+,add_to_cart AS (
+    SELECT
+        *
+    FROM (
+        SELECT
+             created_time
+            ,created_date
+            ,event_type
+            ,product_id
+            ,quantity
+            ,unit
+            ,COALESCE(
+                 customer_phone
+                ,LAST_VALUE(customer_phone IGNORE NULLS) OVER w_before
+                ,FIRST_VALUE(customer_phone IGNORE NULLS) OVER w_after
+            ) AS customer_phone
+        FROM visit
+        WINDOW
+            w_before AS (
+                PARTITION BY session_id, visit_no
+                ORDER BY created_time
+                ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+            )
+            ,w_after AS (
+                PARTITION BY session_id, visit_no
+                ORDER BY created_time
+                ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING
+            )
+    )
+    WHERE event_type = 'add_to_cart'
+      AND product_id IS NOT NULL
+      AND customer_phone IS NOT NULL
+      AND created_date >= DATE_SUB(CURRENT_DATE('Asia/Ho_Chi_Minh'), INTERVAL 2 DAY)
 )
 
 SELECT
-
-    'add-to-cart' AS eventType
-   , customer_phone AS visitorId
-    ,FORMAT_TIMESTAMP(
-        '%Y-%m-%dT%H:%M:%SZ',
-        created_time
-    ) AS eventTime,    [
-        STRUCT(
-            STRUCT(
-                CAST(product_id AS STRING) AS id
-            ) AS product,
-
-            quantity AS quantity
-        )
-    ] AS productDetails
-FROM final_data
-WHERE event_type = 'add_to_cart' AND product_id IS NOT NULL
-     AND customer_phone IS NOT NULL
+     'add-to-cart' AS eventType
+    ,t.customer_phone AS visitorId
+    ,FORMAT_TIMESTAMP('%Y-%m-%dT%H:%M:%SZ', t.created_time) AS eventTime
+    ,[STRUCT(
+        STRUCT(CAST(t.product_id AS STRING) AS id) AS product
+        ,CAST(
+            IF(
+                t.unit IS NOT NULL
+                ,t.quantity * COALESCE(bu.convert_rate, 1)
+                ,SAFE_DIVIDE(t.quantity, COALESCE(u.unit_value, 1))
+            ) AS INT64
+        ) AS quantity
+    )] AS productDetails
+FROM add_to_cart t
+LEFT JOIN gold_buymed_vn2.circa_dim_retail_unit bu
+    ON t.unit IS NOT NULL
+   AND t.product_id = bu.product_id
+   AND LOWER(t.unit) = LOWER(bu.convert_unit)
+LEFT JOIN unit u
+    ON t.unit IS NULL
+   AND t.product_id = u.product_id

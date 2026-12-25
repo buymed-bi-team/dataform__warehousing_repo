@@ -1,0 +1,20 @@
+config {
+    type: "view",
+    schema: "buymed_tech",
+    name: "tech__circa_marketing_income",
+    tags: ["TECH_DEV"]
+}
+
+with store_ as (
+  select distinct client_id, pos_code, name as pos_name, 
+  count(*) over (partition by client_id)  as no_store_by_client
+  from ${ref("circa_pos_profile")}
+  where  client_id = 1 and lower(actual_status) = 'active' AND CODE NOT IN ('POS0084', 'POS0074','POS0076', 'POS0072','POS0010','POS0024')
+  group by all
+)
+
+select a.client_id, pos_code, pos_name, no_store_by_client,  acceptance_no, acceptance_sign_date, 
+ROUND(safe_divide(accepted_pre_vat, no_store_by_client),0) as accepted_pre_vat_by_store,
+ROUND(safe_divide(accepted_post_vat, no_store_by_client),0) as accepted_post_vat_by_store,
+from store_ s
+left join ${ref("fact_circa_marketing_income_acceptance")} a on s.client_id = a.client_id 

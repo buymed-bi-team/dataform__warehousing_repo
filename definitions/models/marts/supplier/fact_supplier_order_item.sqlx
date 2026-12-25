@@ -35,7 +35,7 @@ config {
     bigquery: {
         partitionBy: "DATE(created_at)"
     },
-    tags: ["0h00"]
+    //tags: ["0h00"]
 }
 SELECT * EXCEPT(customer_id), CAST(customer_id as STRING) AS customer_id FROM ${ref(`fact_supplier_order_item_mkp`)}
 UNION ALL 

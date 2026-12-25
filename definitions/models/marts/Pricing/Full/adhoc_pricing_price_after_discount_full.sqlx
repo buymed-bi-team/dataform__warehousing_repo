@@ -7,7 +7,7 @@ config {
         Type: Table; 
         Refresh Schedule: hourly;
         `,
-    tags: ["custom_1h_past10", "PRICING"]
+    tags: ["custom_1h_past10_office", "PRICING"]
 }
 
 WITH
@@ -17,16 +17,16 @@ WITH
             ,CASE
                 WHEN b LIKE "%MIENBAC%" THEN "MIENBAC"
                 WHEN b LIKE "%MIENNAM%" THEN "MIENNAM"
-                WHEN b = "00" THEN "00"
-                WHEN b IS NULL THEN "00"
+                WHEN b = "00" THEN c.sales_region_code
+                WHEN b IS NULL THEN c.sales_region_code
                 ELSE c.sales_region_code
-            END
-            AS area_code
-        FROM ${ref("dim_voucher")}
+            END AS area_code
+        FROM ${ref('dim_voucher')}
             , UNNEST(JSON_QUERY_ARRAY(scopes)) AS a
             LEFT JOIN UNNEST(JSON_VALUE_ARRAY(a, "$.area_codes")) AS b
-            LEFT JOIN ${ref("dim_fc_service_area")} AS c ON c.service_area_code = b
+            LEFT JOIN ${ref('dim_fc_service_area')} AS c ON c.service_area_code = COALESCE(b, "00")
         WHERE JSON_VALUE(a, '$.type') = "AREA"
+            AND area_code <> "MIENTRUNG"
     ),
 
     voucher AS (
@@ -44,6 +44,8 @@ WITH
             , b.charge_fee
             , b.max_discount
             , b.display_name
+            , IF (b.charge_fee IN ('EXTERNAL_SELLER', 'SELLER_CENTER'), 'SELLER', 'INTERNAL') AS charge_fee_type
+            , IF (b.charge_fee IN ('EXTERNAL_SELLER', 'SELLER_CENTER'), 1, 0) AS priority
         FROM ${ref("dim_voucher_product")} AS a
             LEFT JOIN ${ref("dim_voucher")} AS b USING(voucher_code)
             LEFT JOIN area AS c USING(voucher_code)
@@ -52,7 +54,37 @@ WITH
             AND b.is_specific
             AND b.all_customer
             AND c.area_code IS NOT NULL
-        QUALIFY ROW_NUMBER() over (PARTITION BY product_id, a.seller_code, area_code ORDER BY mov1, a.min_sku_quantity, voucher_discount DESC, max_discount DESC ) = 1
+        QUALIFY ROW_NUMBER() over (PARTITION BY product_id, a.seller_code, area_code ORDER BY mov1, a.min_sku_quantity, voucher_discount DESC, max_discount DESC, priority ) = 1
+    ),
+
+    voucher_2 AS (
+        SELECT
+            a.product_id
+            , a.seller_code
+            , a.voucher_code
+            , b.voucher_discount
+            , b.percentage_discount
+            , a.min_sku_quantity
+            , SAFE_DIVIDE(COALESCE(b.voucher_discount, b.max_discount), a.min_sku_quantity) AS avg_discount
+            , IFNULL(mov,0) AS mov1
+            , discount_type
+            , c.area_code
+            , b.charge_fee
+            , b.max_discount
+            , b.display_name
+            , IF (b.charge_fee IN ('EXTERNAL_SELLER', 'SELLER_CENTER'), 'SELLER', 'INTERNAL') AS charge_fee_type
+            , IF (b.charge_fee IN ('EXTERNAL_SELLER', 'SELLER_CENTER'), 1, 0) AS priority
+        FROM ${ref("dim_voucher_product")} AS a
+            LEFT JOIN ${ref("dim_voucher")} AS b USING(voucher_code)
+            LEFT JOIN area AS c USING(voucher_code)
+        WHERE
+            b.voucher_status = "ACTIVE"
+            AND b.is_specific
+            AND b.all_customer
+            AND c.area_code IS NOT NULL
+            AND b.voucher_code NOT IN (SELECT DISTINCT voucher_code FROM voucher AS v WHERE v.product_id = a.product_id AND v.seller_code = a.seller_code AND v.area_code = c.area_code)
+            AND charge_fee_type NOT IN (SELECT DISTINCT charge_fee_type FROM voucher AS v WHERE v.product_id = a.product_id AND v.seller_code = a.seller_code AND (v.area_code = c.area_code OR v.area_code = "00"))
+        QUALIFY ROW_NUMBER() over (PARTITION BY product_id, a.seller_code, area_code ORDER BY mov1, a.min_sku_quantity, voucher_discount DESC, max_discount DESC, priority ) = 1
     ),
 
     final_price AS (
@@ -84,22 +116,40 @@ SELECT
     , a.campaign_price
     , a.deal_price
     , sku_final_price
-    , charge_fee
-    , IFNULL(
-        IF(
-            discount_type = "ABSOLUTE",
-            c.avg_discount,
-            ROUND(LEAST(a.sku_final_price * SAFE_CAST(c.percentage_discount AS FLOAT64) / 100, c.avg_discount), -2)
+    , c.charge_fee
+    , d.charge_fee AS charge_fee_layer_2
+    , IF(
+        c.discount_type = "ABSOLUTE",
+        c.avg_discount,
+        ROUND(LEAST(a.sku_final_price * SAFE_CAST(c.percentage_discount AS FLOAT64) / 100, c.avg_discount), -2)
+    ) + COALESCE(
+            IF(
+                d.discount_type = "ABSOLUTE",
+                d.avg_discount,
+                ROUND(LEAST(a.sku_final_price * SAFE_CAST(d.percentage_discount AS FLOAT64) / 100, d.avg_discount), -2)
+            )
+            , 0
         )
-        , 0
-     ) AS product_voucher_discount
+    AS  product_voucher_discount
+    -- , IF(
+    --     d.discount_type = "ABSOLUTE",
+    --     d.avg_discount,
+    --     ROUND(LEAST(a.sku_final_price * SAFE_CAST(d.percentage_discount AS FLOAT64) / 100, d.avg_discount), -2)
+    -- ) AS  product_voucher_discount_layer_2
     , ROUND(
-        a.sku_final_price - ROUND(a.sku_final_price * 0.005, -2) - ROUND(a.sku_final_price * 0.00256, -2)
+        a.sku_final_price - ROUND(a.sku_final_price * 0.005, -2) - ROUND(a.sku_final_price * 0.005, -2)
             - IFNULL(
                 IF(
-                    discount_type = "ABSOLUTE",
+                    c.discount_type = "ABSOLUTE",
                     c.avg_discount,
                     ROUND(LEAST(a.sku_final_price * SAFE_CAST(c.percentage_discount AS FLOAT64) / 100, c.avg_discount), -2)
+                )
+              , 0)
+            - IFNULL(
+                IF(
+                    d.discount_type = "ABSOLUTE",
+                    d.avg_discount,
+                    ROUND(LEAST(a.sku_final_price * SAFE_CAST(d.percentage_discount AS FLOAT64) / 100, d.avg_discount), -2)
                 )
               , 0)
         , -2
@@ -108,9 +158,16 @@ SELECT
         a.sku_final_price - ROUND(a.sku_final_price * 0.005, -2) - ROUND(a.sku_final_price * 0.008, -2)
             - IFNULL(
                 IF(
-                    discount_type = "ABSOLUTE",
+                    c.discount_type = "ABSOLUTE",
                     c.avg_discount,
                     ROUND(LEAST(a.sku_final_price * SAFE_CAST(c.percentage_discount AS FLOAT64) / 100, c.avg_discount), -2)
+                )
+              , 0)
+            - IFNULL(
+                IF(
+                    d.discount_type = "ABSOLUTE",
+                    d.avg_discount,
+                    ROUND(LEAST(a.sku_final_price * SAFE_CAST(d.percentage_discount AS FLOAT64) / 100, d.avg_discount), -2)
                 )
               , 0)
         , -2
@@ -119,9 +176,16 @@ SELECT
         a.sku_final_price - ROUND(a.sku_final_price * 0.005, -2) - ROUND(a.sku_final_price * 0.01, -2)
             - IFNULL(
                 IF(
-                    discount_type = "ABSOLUTE",
+                    c.discount_type = "ABSOLUTE",
                     c.avg_discount,
                     ROUND(LEAST(a.sku_final_price * SAFE_CAST(c.percentage_discount AS FLOAT64) / 100, c.avg_discount), -2)
+                )
+              , 0)
+            - IFNULL(
+                IF(
+                    d.discount_type = "ABSOLUTE",
+                    d.avg_discount,
+                    ROUND(LEAST(a.sku_final_price * SAFE_CAST(d.percentage_discount AS FLOAT64) / 100, d.avg_discount), -2)
                 )
               , 0)
         , -2
@@ -130,9 +194,16 @@ SELECT
         a.sku_final_price - ROUND(a.sku_final_price * 0.005, -2) - ROUND(a.sku_final_price * 0.011, -2)
             - IFNULL(
                 IF(
-                    discount_type = "ABSOLUTE",
+                    c.discount_type = "ABSOLUTE",
                     c.avg_discount,
                     ROUND(LEAST(a.sku_final_price * SAFE_CAST(c.percentage_discount AS FLOAT64) / 100, c.avg_discount), -2)
+                )
+              , 0)
+            - IFNULL(
+                IF(
+                    d.discount_type = "ABSOLUTE",
+                    d.avg_discount,
+                    ROUND(LEAST(a.sku_final_price * SAFE_CAST(d.percentage_discount AS FLOAT64) / 100, d.avg_discount), -2)
                 )
               , 0)
         , -2
@@ -141,20 +212,31 @@ SELECT
         a.sku_final_price - ROUND(a.sku_final_price * 0.008, -2)
             - IFNULL(
                 IF(
-                    discount_type = "ABSOLUTE",
+                    c.discount_type = "ABSOLUTE",
                     c.avg_discount,
                     ROUND(LEAST(a.sku_final_price * SAFE_CAST(c.percentage_discount AS FLOAT64) / 100, c.avg_discount), -2)
+                )
+              , 0)
+            - IFNULL(
+                IF(
+                    d.discount_type = "ABSOLUTE",
+                    d.avg_discount,
+                    ROUND(LEAST(a.sku_final_price * SAFE_CAST(d.percentage_discount AS FLOAT64) / 100, d.avg_discount), -2)
                 )
               , 0)
         , -2
     ) AS price_after_discount_level5
     , c.voucher_code
+    , d.voucher_code AS voucher_code_layer_2
     , a.prices
     -- , c.area_code
 FROM final_price AS a
     LEFT JOIN voucher AS c 
         ON c.product_id = a.product_id AND c.seller_code = a.seller_code
             AND (c.area_code ="00" OR c.area_code = a.sales_region_code)
+    LEFT JOIN voucher_2 AS d
+        ON d.product_id = a.product_id AND d.seller_code = a.seller_code
+            AND (d.area_code ="00" OR d.area_code = a.sales_region_code)
 WHERE 1=1
     AND a.sales_region_code <> "MIENTRUNG"
 -- QUALIFY ROW_NUMBER() OVER(PARTITION BY sku_key_sales_region_code) = 1

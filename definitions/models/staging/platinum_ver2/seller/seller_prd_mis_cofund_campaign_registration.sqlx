@@ -1,0 +1,32 @@
+
+config {
+  type: "view",
+  schema: "platinum_buymed_vn",
+  name: "seller_prd_mis_cofund_campaign_registration",
+  description : `
+  PIC: long.nguyen
+  View only (silver, latest row per mg_id, no platinum join)
+  `,
+  tags:["platinum","seller_prd_mis"]
+}
+
+WITH silver AS (
+  SELECT
+    key, mg_id, code, seller_code, week_start, week_end, effective_from_date, terms_version, registered_by_account_id, registered_by_name, registered_time, created_time, synced_at, extra_props, action, ingest_time,
+    CASE
+      WHEN created_time IS NOT NULL
+        THEN DATE(DATETIME(created_time, 'Asia/Ho_Chi_Minh'))
+      ELSE DATE('2099-01-01')
+    END created_date,
+  FROM silver_buymed_vn.seller_prd_mis_cofund_campaign_registration
+  QUALIFY ROW_NUMBER() OVER (_window) = 1
+  WINDOW _window AS (
+    PARTITION BY mg_id
+    ORDER BY synced_at DESC,
+      IF(action='d',3, IF(action='u',2,1)) DESC
+  )
+)
+
+SELECT s.*
+FROM silver s
+WHERE action <> "d"

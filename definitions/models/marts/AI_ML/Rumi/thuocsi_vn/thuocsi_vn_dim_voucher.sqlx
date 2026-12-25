@@ -2,7 +2,10 @@ config {
     type: 'table',
     schema: "buymed_innovation",
     description: `Voucher Info in the Vietnam marketplace.`,
-    tags: ['AI_THUOCSI_VN', 'custom_1h_past10']
+    tags: ['AI_THUOCSI_VN', 'custom_1h_past10_office', "20h30" ,"22h30"],
+    bigquery: {
+        clusterBy: ["voucher_code","charge_fee"]
+    }
 }
 
 WITH
@@ -10,6 +13,7 @@ WITH
         SELECT
             voucher_code
             , display_name
+            , p.promotion_id
             , p.promotion_name
             , v.short_name
             , IF(v.discount_type = "GIFT", "GIFT", "DISCOUNT") AS promotion_type
@@ -43,6 +47,7 @@ WITH
             , REGEXP_REPLACE( TO_JSON_STRING(JSON_QUERY(apply_discount, "$.not_in_skus")), r'\[|\]|\"','') AS apply_discount_not_in_skus
             , REGEXP_REPLACE( TO_JSON_STRING(JSON_QUERY(apply_discount, "$.skus")), r'\[|\]|\"','') AS apply_discount_skus
             , is_specific
+            , applied_customers
             -- , seller_code
             -- , v.condition_description
         FROM ${ref("gold_buymed_vn2", "dim_voucher")} AS v
@@ -83,22 +88,32 @@ WITH
             LEFT JOIN  ${ref("gold_buymed_vn2", "dim_geo_location")} AS g ON g.location_code = area_code
         WHERE JSON_VALUE(s, "$.type") = "AREA"
         GROUP BY ALL
+    ),
+
+    voucher_user AS (
+        SELECT
+            voucher_code
+            , TO_JSON(ARRAY_AGG(customer_id)) AS applied_customers
+        FROM platinum_buymed_vn.marketplace_prd_promotion_user_promotion
+        WHERE 1=1
+            AND status IN ('ACTIVE','USED')
+            AND created_date >= '2026-01-01'
+        GROUP BY ALL
     )
 
-SELECT
-    v.*
+SELECT 
+    v.* EXCEPT(applied_customers)
     , a.area_codes
     , vg.product_info AS voucher_gift_product_info
     , t.tag_name AS product_tag_condition_tag_name
     , p.product_name AS product_condition_product_name
     , s.supplier_name AS product_condition_seller_name
     , s1.supplier_name AS product_tag_condition_seller_name
-    -- , CONCAT(s3.supplier_code, " - ", s3.supplier_name) AS seller
-    -- , s3.supplier_name AS seller_name
-    -- , s3.supplier_class AS seller_class
+    , COALESCE(v.applied_customers, vu.applied_customers) AS applied_customers
 FROM voucher AS v
     LEFT JOIN voucher_gift AS vg ON v.voucher_code = vg.voucher_code
     LEFT JOIN area AS a ON v.voucher_code = a.voucher_code
+    LEFT JOIN voucher_user AS vu ON vu.voucher_code = a.voucher_code
     LEFT JOIN (
         SELECT
             code AS tag_code

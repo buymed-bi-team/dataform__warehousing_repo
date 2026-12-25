@@ -1,5 +1,5 @@
 config {
-    type: "table", 
+    type: "incremental", 
     description: 
         `PIC: nguyen.tran; 
         Type: Table; 
@@ -11,7 +11,7 @@ config {
             ${source.platinum}.accounting_prd_core_credit_note,
             ${source.platinum}.accounting_prd_core_bill
         `,
-    tags: ["custom_1h_past5", "MARKETPLACE", "CUSTOMER_SEGMENT"],
+    tags: ["custom_1h_past10_office", "MARKETPLACE", "CUSTOMER_SEGMENT", "1h00", "6h10", "21h30"],
     columns: {
         created_at: "The date and time when the order was placed, timezone +7",
         last_updated_time: "The last and time when the record was updated, timezone +7",
@@ -42,12 +42,18 @@ config {
     bigquery: {
         partitionBy: "DATETIME_TRUNC((created_at),month)",
         clusterBy: ["order_id"]
-    },
+    }
+}
 
-    //assertions: {
-    //  uniqueKey: ["order_id"],
-    //  nonNull: ["order_id", "customer_id"]
-    //}
+pre_operations {
+    ${when(
+        incremental(),
+        `     
+            DELETE FROM ${self()}
+            WHERE DATE(created_at) >= DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 3 MONTH);
+        `
+        )
+    }
 }
 
 WITH
@@ -57,6 +63,7 @@ WITH
       ,SUM(amount) AS return_amount
     FROM ${source.platinum}.accounting_prd_core_credit_note
     WHERE type = "RETURN"
+      ${when(incremental(), `AND created_date >= DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 3 MONTH)`)}
     GROUP BY 1 
   ),
 
@@ -67,6 +74,7 @@ WITH
       ,SUM(total_order_amount) AS invoice_amount
     FROM ${source.platinum}.accounting_prd_core_bill
     WHERE status <> "CANCEL"
+    ${when(incremental(), `AND created_date >= DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 3 MONTH)`)}
     GROUP BY 1 
   ),
 
@@ -86,6 +94,8 @@ WITH
       point,
       feedback
     FROM ${source.platinum}.marketplace_prd_customer_customer_rating
+    WHERE 1=1
+      ${when(incremental(), `AND created_date >= DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 3 MONTH)`)}
     QUALIFY ROW_NUMBER() OVER(PARTITION BY order_id ORDER BY last_updated_time DESC) = 1
   ),
 
@@ -95,6 +105,8 @@ WITH
         , SUM(SAFE_CAST(JSON_VALUE(r, "$.discount_value") AS FLOAT64)) AS discount_amount
       FROM ${source.platinum}.marketplace_prd_order_v2_order
         , UNNEST(JSON_QUERY_ARRAY(redeem_apply_result)) AS r
+      WHERE 1=1
+        ${when(incremental(), `AND created_date >= DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 3 MONTH)`)}
       GROUP BY 1
   ),
 
@@ -104,6 +116,8 @@ WITH
         , MIN(outbound_time) AS outbound_time  
         , MIN(delivered_time) AS delivered_time
     FROM  ${source.platinum}.warehouse_prd_core_delivery_order
+    WHERE 1=1
+      ${when(incremental(), `AND created_date >= DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 3 MONTH)`)}
     GROUP BY ALL
   ),
 
@@ -112,20 +126,10 @@ WITH
         parent_order_id
         , shadow_order_id
     FROM ${source.platinum}.marketplace_prd_order_v2_shadow_order
+    WHERE 1=1
+      ${when(incremental(), `AND created_date >= DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 3 MONTH)`)}
     QUALIFY ROW_NUMBER() OVER(PARTITION BY parent_order_id ORDER BY created_time DESC) = 1
   ),
-
-  -- outbound as (
-  --     SELECT
-  --         LEFT(reference_code, GREATEST(STRPOS(reference_code, '-') - 1,0)) AS sale_order_code,
-  --         MIN(TIMESTAMP_ADD(TIMESTAMP_SECONDS(CAST(NULLIF(picked_time, 0) AS INT64)), INTERVAL 7 HOUR)) AS outbound_time
-  --     FROM ${source.platinum}.delivery_prd_transporting_shipping_order
-  --     WHERE 1=1
-  --           -- created_date BETWEEN DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 15 MONTH) AND  CURRENT_DATE("+7")
-  --         AND reference_code LIKE 'SO%'
-  --         AND type = 'DELIVERY'
-  --     GROUP BY ALL
-  -- ),
 
   fact_order AS(
     SELECT
@@ -278,7 +282,8 @@ WITH
 
       , da.discount_amount
       , sha.shadow_order_id
-    FROM ${source.platinum}.marketplace_prd_order_v2_order AS a
+      , SAFE_CAST(JSON_VALUE(a.extra_props, '$.membership_fee') AS INT64) AS membership_fee    
+      FROM ${source.platinum}.marketplace_prd_order_v2_order AS a
       LEFT JOIN customer_rating r 
         ON a.order_id=r.order_id
       LEFT JOIN return_amount AS b 
@@ -297,6 +302,7 @@ WITH
       --   ON oo.sale_order_code = a.sale_order_code
     WHERE
       a.status <> 'REVERTING' 
+      ${when(incremental(), `AND created_date >= DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 3 MONTH)`)}
   ),
 
   fact_order_v2 AS (
@@ -322,59 +328,59 @@ WITH
         END AS gmv
     FROM
       fact_order AS a
-  ),
-
-  Orders AS (
-    SELECT
-      DATE(created_at) AS created_date,
-      customer_id,
-      FORMAT_DATE('%m-%Y', DATE(created_at)) AS created_month,
-      EXTRACT(YEAR FROM DATE(created_at)) AS year,
-      EXTRACT(MONTH FROM DATE(created_at)) AS month
-    FROM fact_order_v2
-    WHERE order_status != "CANCEL" 
-    QUALIFY
-      ROW_NUMBER() OVER (PARTITION BY customer_id, FORMAT_DATE('%m-%Y', date(created_at)) ORDER BY created_at DESC) = 1
-    ORDER BY created_date
-  ),
-
-  Orders_prev AS (
-    SELECT  
-      customer_id,
-      created_month,
-      year,
-      month,
-      LAG(created_month) OVER (PARTITION BY customer_id ORDER BY year, month) AS prev_created_month,
-      LAG(year) OVER (PARTITION BY customer_id ORDER BY year, month) AS prev_year,
-      LAG(month) OVER (PARTITION BY customer_id ORDER BY year, month) AS prev_month
-    FROM Orders
-  ),
-
-  OrderCustomerType AS (
-    SELECT
-      CONCAT(cast(created_month as string), "_", customer_id) as month_id,
-      customer_id,
-      created_month,
-      year,
-      month,
-      prev_created_month,
-      prev_year,
-      prev_month,
-      CASE
-        WHEN prev_created_month IS NULL THEN 'New Customer' 
-        ELSE
-          CASE
-            WHEN (year - prev_year) * 12 + (month - prev_month) > 1 THEN 'Reacquire Customer' --caculate the period of prev month and curent row month to find out customer type 
-            ELSE 'Repeat Customer'
-          END
-      END AS customer_type
-    FROM Orders_prev
   )
+
+  -- ,Orders AS (
+  --   SELECT
+  --     DATE(created_at) AS created_date,
+  --     customer_id,
+  --     FORMAT_DATE('%m-%Y', DATE(created_at)) AS created_month,
+  --     EXTRACT(YEAR FROM DATE(created_at)) AS year,
+  --     EXTRACT(MONTH FROM DATE(created_at)) AS month
+  --   FROM fact_order_v2
+  --   WHERE order_status != "CANCEL" 
+  --   QUALIFY
+  --     ROW_NUMBER() OVER (PARTITION BY customer_id, FORMAT_DATE('%m-%Y', date(created_at)) ORDER BY created_at DESC) = 1
+  --   ORDER BY created_date
+  -- )
+
+  -- ,Orders_prev AS (
+  --   SELECT  
+  --     customer_id,
+  --     created_month,
+  --     year,
+  --     month,
+  --     LAG(created_month) OVER (PARTITION BY customer_id ORDER BY year, month) AS prev_created_month,
+  --     LAG(year) OVER (PARTITION BY customer_id ORDER BY year, month) AS prev_year,
+  --     LAG(month) OVER (PARTITION BY customer_id ORDER BY year, month) AS prev_month
+  --   FROM Orders
+  -- ),
+
+  -- OrderCustomerType AS (
+  --   SELECT
+  --     CONCAT(cast(created_month as string), "_", customer_id) as month_id,
+  --     customer_id,
+  --     created_month,
+  --     year,
+  --     month,
+  --     prev_created_month,
+  --     prev_year,
+  --     prev_month,
+  --     CASE
+  --       WHEN prev_created_month IS NULL THEN 'New Customer' 
+  --       ELSE
+  --         CASE
+  --           WHEN (year - prev_year) * 12 + (month - prev_month) > 1 THEN 'Reacquire Customer' --caculate the period of prev month and curent row month to find out customer type 
+  --           ELSE 'Repeat Customer'
+  --         END
+  --     END AS customer_type
+  --   FROM Orders_prev
+  -- )
 
 SELECT 
   a.*
-  , b.customer_type 
+  -- , b.customer_type 
 FROM fact_order_v2 AS a 
-  LEFT JOIN  OrderCustomerType AS b 
-    ON a.month_id = b.month_id
+  -- LEFT JOIN  OrderCustomerType AS b 
+  --   ON a.month_id = b.month_id
 QUALIFY ROW_NUMBER() OVER(PARTITION BY order_id) = 1

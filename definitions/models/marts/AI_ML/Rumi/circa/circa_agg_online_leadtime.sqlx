@@ -21,9 +21,11 @@ WITH lt AS (
 , j AS (
   SELECT
       lt.order_code
+    , delivery_type
     , o.delivery_tags
     , o.assigned_pos_name AS pos_name
     , o.o2o_status        AS status
+    , lt.no_book_delivery
     , o.created_time
     , ROUND(IFNULL(lt.s1_create_to_confirm_min   , 0) / 60, 2) AS wait_confirm
     , ROUND(IFNULL(lt.s2_confirm_to_final_pos_min, 0) / 60, 2) AS assign_pos
@@ -48,8 +50,10 @@ WITH lt AS (
 SELECT
     order_code
   , delivery_tags
+  , delivery_type
   , pos_name
   , status
+  , no_book_delivery
   , created_time
   , wait_confirm
   , assign_pos
@@ -65,5 +69,6 @@ SELECT
       WHEN E2E <= sla_limit_h  THEN 'Đúng hạn'
       ELSE 'Trễ hạn'
     END AS sla_status
+
 FROM j
 ORDER BY created_time

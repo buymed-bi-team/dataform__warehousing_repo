@@ -1,14 +1,30 @@
 config {
-    type: 'table',
+    type: 'view',
     schema: "buymed_innovation",
     description: `Seller Target  Vietnam marketplace.`,
-    tags: ['AI_THUOCSI_VN', "custom_1h_past10"]
+    tags: ['AI_THUOCSI_VN']
 }
 
-SELECT 
-    TRIM(brand) AS brand
-    , target_gmv
-    , target_net_profit
-    , warehouse_code
-    , year_month
-FROM ${source.external}.import_target_seller
+WITH
+    target AS (
+        SELECT
+            SAFE_CAST(code AS INT64) AS seller_id
+            , type
+            , NULLIF(UPPER(value), "NAN") AS value
+            , DATE_TRUNC(DATE(submit_at), MONTH ) AS month
+--             , IF(type <> 'CLASSIFY_GMV', NULLIF(UPPER(value), "NAN"), SAFE_CAST(value AS FLOAT64)) AS value
+        --     , DATE_TRUNC(DATE(submit_at), MONTH ) AS month
+        FROM collector.data_prd
+        WHERE DATE(submit_at)>= "2026-06-17"
+            AND submit_id >= 10082
+            AND object = "Seller"
+            AND type IN ("TARGET_FINAL", "CLASSIFY_GMV", "GROWTH_EXPECT")
+        QUALIFY RANK() OVER(PARTITION BY code, object, type, month ORDER BY submit_id DESC) = 1
+    )
+
+SELECT
+    * EXCEPT (target_final, growth_expect)
+    , SAFE_CAST(target_final AS INT64) AS target_final
+    , SAFE_CAST(growth_expect AS FLOAT64) AS growth_expect
+FROM target
+PIVOT ( MAX(value) FOR type IN ("TARGET_FINAL" AS target_final, "CLASSIFY_GMV" AS classify_gmv, "GROWTH_EXPECT" AS growth_expect) )

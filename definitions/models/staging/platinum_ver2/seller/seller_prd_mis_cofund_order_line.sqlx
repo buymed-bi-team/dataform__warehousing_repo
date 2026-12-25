@@ -1,0 +1,49 @@
+
+config {
+  type: "view",
+  schema: "platinum_buymed_vn",
+  name: "seller_prd_mis_cofund_order_line",
+  description : `
+  PIC: long.nguyen
+  Partition by: created date
+  `,
+  tags:["platinum","seller_prd_mis"]
+}
+
+WITH silver AS (
+  SELECT
+    key, mg_id, order_seller_code, item_code, order_id, order_code, order_time, order_date, order_status, seller_code, seller_id, product_id, product_code, product_name, sku, region, subsidy_type, voucher_codes, unit_price, subsidy_percent, subsidy_per_unit, buymed_per_unit, seller_per_unit, ordered_quantity, shipped_quantity, returned_quantity, quantity, seller_revenue, buymed_amount, seller_amount, source_changed_at, synced_time, synced_at, extra_props, action, ingest_time,
+    CASE
+      WHEN silver_buymed_vn.MONGOID_TIMESTAMP(mg_id) IS NOT NULL THEN DATE(DATETIME(silver_buymed_vn.MONGOID_TIMESTAMP(mg_id), 'Asia/Ho_Chi_Minh'))
+      ELSE DATE('2099-01-01')
+    END created_date,
+    CAST(NULL AS DATETIME) AS platinum_refresh
+  FROM silver_buymed_vn.seller_prd_mis_cofund_order_line
+  WHERE ingest_time >= CURRENT_TIMESTAMP() - INTERVAL 1 DAY
+  QUALIFY ROW_NUMBER() OVER (_window) = 1
+  WINDOW _window AS (
+    PARTITION BY mg_id
+    ORDER BY synced_at DESC,
+      IF(action='d',3, IF(action='u',2,1)) DESC
+  )
+),
+
+platinum AS (
+  SELECT
+    key, mg_id, order_seller_code, item_code, order_id, order_code, order_time, order_date, order_status, seller_code, seller_id, product_id, product_code, product_name, sku, region, subsidy_type, voucher_codes, unit_price, subsidy_percent, subsidy_per_unit, buymed_per_unit, seller_per_unit, ordered_quantity, shipped_quantity, returned_quantity, quantity, seller_revenue, buymed_amount, seller_amount, source_changed_at, synced_time, synced_at, extra_props, action, ingest_time,
+    created_date,
+    platinum_refresh
+  FROM ${ref(`platinum_buymed_vn__stg`, `seller_prd_mis_cofund_order_line`)}
+)
+
+SELECT p.*
+FROM platinum p
+LEFT JOIN silver s
+  ON p.mg_id = s.mg_id
+WHERE s.mg_id IS NULL
+
+UNION ALL
+
+SELECT s.*
+FROM silver s
+WHERE action <> "d"

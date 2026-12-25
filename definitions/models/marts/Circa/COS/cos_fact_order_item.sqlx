@@ -21,12 +21,10 @@ js {
         ` DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY)`
     const end_date = ` CURRENT_DATE() `
 }
+
 pre_operations {
-  DELETE
-  FROM
-    ${self()}
-  WHERE
-    created_date >= ${start_date}
+  ${when(incremental(),
+    `DELETE FROM ${self()} WHERE created_date >= ${start_date} OR created_date IS NULL`)}
 }
 
 WITH base_data AS (
@@ -60,6 +58,7 @@ WITH base_data AS (
         ,oi.unit
         ,oi.unit_price
         ,CASE WHEN promotion_event_code IS NOT NULL AND promotion_event_code <> '' AND oi.discount_amount = 0 THEN system_price - unit_price
+             WHEN promotion_event_code IS NOT NULL AND promotion_event_code <> '' AND oi.discount_amount > 0 THEN oi.discount_amount
             WHEN o.channel = 'O2O' AND ol.origin_price IS NULL THEN oi.origin_price - unit_price
             WHEN o.channel = 'O2O' AND ol.origin_price IS NOT NULL THEN ol.origin_price - ol.price
             ELSE oi.discount_amount
@@ -67,6 +66,7 @@ WITH base_data AS (
 
         ,CASE
             WHEN promotion_event_code IS NOT NULL AND promotion_event_code <> '' AND oi.discount_amount = 0 THEN system_price
+            WHEN promotion_event_code IS NOT NULL AND promotion_event_code <> '' AND oi.discount_amount > 0 THEN  unit_price + oi.discount_amount
             WHEN o.channel <> 'O2O' THEN oi.discount_amount + oi.unit_price
             WHEN o.channel = 'O2O' AND ol.origin_price IS NULL THEN oi.origin_price
             ELSE ol.origin_price
@@ -132,12 +132,13 @@ WITH base_data AS (
     LEFT JOIN ${source.circa_os}.order_order_item oi ON o.id = oi.order_id
     LEFT JOIN ${ref('circa_dim_retail_unit')} cv ON oi.product_id = cv.product_id AND oi.unit = cv.convert_unit
     LEFT JOIN (SELECT * FROM ${source.circa_os}.inventory_allocation 
-        WHERE DATE(updated_at) >= ${when(incremental(), start_date, `'2024-09-01'`)}
+        WHERE created_date >= ${when(incremental(), start_date, `'2024-09-01'`)}
          AND type = 'SALE_ORDERED') al ON oi.id = al.item_ref_id
                                         AND o.client_id = al.client_id
                                         AND o.code = ref_number
     LEFT JOIN ${source.circa_os}.inventory_location_detail ld ON al.location_detail_id = ld.id AND o.client_id = ld.client_id
-    LEFT JOIN ${source.circa_os}.order_purchase_order po ON ld.doc_code = po.code AND o.client_id = po.client_id
+    LEFT JOIN ${source.circa_os}.order_purchase_order po ON ld.doc_code =
+     po.code AND o.client_id = po.client_id
     LEFT JOIN ${source.circa_os}.entity_owner eo ON po.owner_id = eo.id AND eo.client_id = o.client_id
     LEFT JOIN ${source.circa_os}.entity_entity e ON o.created_by = e.id AND o.client_id = e.client_id
     LEFT JOIN (
@@ -149,9 +150,9 @@ WITH base_data AS (
     LEFT JOIN ${ref('circa_online_order_item')} ol ON o.reference_order_in_platform = ol.order_code
         AND oi.product_id = ol.product_id
         AND oi.unit = ol.unit
-
     WHERE o.status NOT IN ('PENDING', 'CANCELED')
          AND o.created_date >= ${when(incremental(), start_date, `'2024-09-01'`)}
+         AND oi.created_date >= ${when(incremental(), start_date, `'2024-09-01'`)}
 )
 , cte_os AS (
     SELECT
@@ -186,6 +187,7 @@ GROUP BY ALL
         ,SUM(rt.quantity) AS rt_quantity
         ,SUM(rt.base_quantity) AS rt_base_quantity
     FROM ${source.ref}.cos_return_completed_detail rt
+    ${when(incremental(), `WHERE rt.created_at >= TIMESTAMP(DATE_SUB(${start_date}, INTERVAL 1 DAY))`)}
     GROUP BY ALL
 )
 
@@ -202,6 +204,36 @@ GROUP BY ALL
         AND o.lot_date = rd.lot_date
         AND o.sku_code = rd.sku_code
 )
+,put_item AS (
+
+    SELECT
+         pt.goods_receipt_id
+        ,pti.product_id
+        ,MIN(pt.created_at) AS first_put_at
+    FROM ${source.circa_os}.inventory_put_ticket pt
+    LEFT JOIN ${source.circa_os}.inventory_put_ticket_item pti ON pti.put_ticket_id = pt.id
+    WHERE pt.status = 'COMPLETED'
+    GROUP BY ALL
+)
+
+,po_import_date AS (
+    SELECT
+         po.code AS po_code
+        ,gri.product_id
+        ,po.client_id
+        ,MIN(DATETIME(pu.first_put_at, 'Asia/Ho_Chi_Minh')) AS first_put_at
+        ,MIN(DATETIME(COALESCE(gr.completed_at, gr.created_at), 'Asia/Ho_Chi_Minh')) AS first_gr_at
+    FROM ${source.circa_os}.order_purchase_order po
+    JOIN ${source.circa_os}.order_goods_receipt gr ON gr.purchase_order_id = po.id AND gr.client_id = po.client_id
+    JOIN (
+        SELECT DISTINCT goods_receipt_id, product_id
+        FROM ${source.circa_os}.order_goods_receipt_item
+        WHERE received_quantity <> 0
+    ) gri ON gri.goods_receipt_id = gr.id
+    LEFT JOIN put_item pu ON pu.goods_receipt_id = gr.id AND pu.product_id = gri.product_id
+    WHERE gr.status <> 'CANCELED'
+    GROUP BY ALL
+)
 
 SELECT DISTINCT
      TIMESTAMP_ADD(CURRENT_TIMESTAMP(), INTERVAL 7 HOUR) AS transformed_at
@@ -215,7 +247,8 @@ SELECT DISTINCT
     )
     ,CASE
         WHEN i.order_apply_combo_id IS NOT NULL
-         AND i.order_apply_combo_id <> ''
+         AND i.order_apply_combo_id <> '' 
+         AND c.discount_amount > 0 
         THEN ROUND(
             SAFE_DIVIDE(
                 c.combo_price
@@ -228,11 +261,16 @@ SELECT DISTINCT
                 ,i.quantity
             )
         )
+         WHEN i.order_apply_combo_id IS NOT NULL
+         AND i.order_apply_combo_id <> ''
+         AND c.discount_amount = 0 
+         THEN i.system_price
         ELSE unit_price_before_discount
     END AS unit_price_before_discount
     ,CASE
         WHEN i.order_apply_combo_id IS NOT NULL
          AND i.order_apply_combo_id <> ''
+         AND c.discount_amount > 0 
         THEN ROUND(
             SAFE_DIVIDE(
                 c.discount_amount
@@ -245,11 +283,16 @@ SELECT DISTINCT
                 ,i.quantity
             )
         )
+        WHEN i.order_apply_combo_id IS NOT NULL
+         AND i.order_apply_combo_id <> ''
+         AND c.discount_amount = 0 
+         THEN i.system_price - i.unit_price
         ELSE i.discount_amount
     END AS discount_amount
     ,CASE
         WHEN i.order_apply_combo_id IS NOT NULL
          AND i.order_apply_combo_id <> ''
+         AND c.discount_amount > 0 
         THEN ROUND(
             SAFE_DIVIDE(
                 (c.combo_price - c.discount_amount)
@@ -262,15 +305,29 @@ SELECT DISTINCT
                 ,i.quantity
             )
         )
+      
         ELSE unit_price
     END AS unit_price
     ,base_unit_cost_price * cv.convert_rate AS unit_cost_price
     ,cv.convert_rate
     ,c.product_id AS combo_id
     ,p.product_name AS combo_name
+    ,DATE(COALESCE(pid.first_put_at, pid.first_gr_at))      AS stock_date
+    , fo.pos_code 
 FROM final i
-LEFT JOIN ${ref('cos_fact_order')} fo ON i.order_id = fo.order_id
+LEFT JOIN (
+    SELECT order_id, created_date, order_code, created_at, pos_code
+    FROM ${ref('cos_fact_order')}
+    ${when(incremental(), `WHERE created_at >= DATETIME(DATE_SUB(${start_date}, INTERVAL 60 DAY)) OR created_at IS NULL`)}
+) fo ON i.order_id = fo.order_id
 LEFT JOIN ${ref('circa_dim_retail_unit')} cv  ON cv.product_id = i.product_id AND cv.convert_unit = i.unit
-LEFT JOIN ${source.circa_os}.order_order_apply_combo c ON i.order_apply_combo_id = c.id
+LEFT JOIN (
+    SELECT id, product_id, quantity, combo_price, discount_amount
+    FROM ${source.circa_os}.order_order_apply_combo
+    ${when(incremental(), `WHERE created_date >= DATE_SUB(${start_date}, INTERVAL 1 DAY)`)}
+) c ON i.order_apply_combo_id = c.id
 LEFT JOIN ${ref('circa_dim_master_product')} p ON c.product_id = p.product_id 
+LEFT JOIN po_import_date pid ON pid.po_code    = i.po_code
+                                                            AND pid.product_id = i.product_id
+                                                            AND pid.client_id  = i.client_id
 WHERE fo.order_id IS NOT NULL

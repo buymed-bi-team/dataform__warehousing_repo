@@ -1,0 +1,37 @@
+config {
+    type: 'view',
+    name: "restricted_fact_billed_voucher",
+    schema: "buymed_innovation_confidential",
+    description: `Billed Voucher or Voucher Invoice`,
+    tags: ['AI_THUOCSI_VN']
+}
+WITH o as (
+    SELECT 
+        order_id,
+        order_payment_method as pm_method,
+        order_sale_channel,
+        order_source,
+    FROM `gold_buymed_vn2.fa_dim_order`
+    QUALIFY ROW_NUMBER() OVER(PARTITION BY order_id) = 1
+)
+, s as (
+    SELECT 
+        seller_code,
+        to_company_name as seller_name,
+        seller_group,
+        seller_class,
+    FROM `gold_buymed_vn2.fa_dim_seller` 
+)
+, v as (
+    SELECT 1
+)
+SELECT 
+    o.* EXCEPT(order_id),
+    s.* EXCEPT(seller_code),
+    b.* EXCEPT(executed_time),
+
+FROM `gold_buymed_vn2.fa_fact_billed_voucher` b
+LEFT JOIN o USING(order_id)
+LEFT JOIN s USING(seller_code)
+WHERE 1=1
+    -- AND order_id = 38584914

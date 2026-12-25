@@ -1,0 +1,24 @@
+config {
+  type: "table",
+  schema: "gold_buymed_vn2",
+  name: "circa_online_fact_stock_thuocsi",
+  description: "PIC: huyen.ngo; model_type: Table; schedule: At minute 10 every 1 hour",
+  tags: ["custom_1h_past20"]
+}
+
+WITH area_fc_map AS (
+  SELECT * FROM UNNEST([
+    STRUCT('DA_NANG' AS area, 'BD' AS fc_code)  
+    ,STRUCT('HA_NOI', 'HN')
+    ,STRUCT('HO_CHI_MINH', 'BD')
+  ])
+)
+SELECT
+    f.area
+  , f.fc_code                                      
+  , s.product_id
+  , SUM(s.available_qty) AS stock_thuocsi
+FROM gold_buymed_vn2.dim_sku_sales_region_current s
+JOIN area_fc_map f ON s.fc_code = f.fc_code
+WHERE s.sku_system_active = true
+GROUP BY ALL

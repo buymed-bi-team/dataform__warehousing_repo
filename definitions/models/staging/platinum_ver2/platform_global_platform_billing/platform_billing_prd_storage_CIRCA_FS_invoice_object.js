@@ -5,7 +5,7 @@ const model = new main.PlatinumModel(
         // customAssertionsSchema : `dataform_playground_assertions`,
         // source_schema = source.silver,
         // description = ``,
-
+    disabled: true,
         has_lastUpdatedTime : true,
         has_createdTime : true,
         bigquery: {
@@ -16,6 +16,7 @@ const model = new main.PlatinumModel(
 model.createIncremental(
     ["0h00","12h00", "platinum_staging", "platform_accounting_prd_reconcile"],
     {
+        disabled: true,
         has_src_created_date : false,
         ingestCutOffInterval : "INTERVAL 1 MONTH"
     }
@@ -23,6 +24,7 @@ model.createIncremental(
 model.assertUnique(
     ["0h00","12h00", "platinum_unique_assertion", "platform_accounting_prd_reconcile"],
     {
+        disabled: true,
         intervalCheckpoint : `INTERVAL 1 YEAR`,
         maxRetry: 2
     }
@@ -30,6 +32,7 @@ model.assertUnique(
 model.createMismatchAssertionView(
     ["platinum_staging_assertion_view", "platform_accounting_prd_reconcile"],
     {
+        disabled: true,
         intervalCheckpoint: `INTERVAL 2 DAY`,
         maxRetry: 2,
         // dependencies : [model.dependencies.assertUnique]
@@ -38,6 +41,7 @@ model.createMismatchAssertionView(
 model.assertMismatch(
     ["0h00","12h00", "platinum_staging_assertion", "platform_accounting_prd_reconcile"],
     {
+        disabled: true,
         intervalCheckpoint: `INTERVAL 2 DAY`,
         maxRetry: 2,
         

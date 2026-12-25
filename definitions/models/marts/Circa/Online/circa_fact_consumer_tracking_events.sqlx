@@ -1,37 +1,95 @@
 config {
-    type: "table",
-    description: `PIC: huyen.ngo; model_type: Table ;schedule: At minute 10 every 1 hour.Circa cart `,
-    tags: ['circa_online'],
+    type: "incremental",
+    description: `PIC: huyen.ngo; model_type: Table ;schedule: At minute 10 every 1 hour.web event `,
+    tags: ['custom_1h_past20'],
     name: "circa_fact_consumer_tracking_events",
     columns: {
-    
-       
     },
     bigquery: {
         partitionBy: "DATE_TRUNC(created_date, MONTH)"
-
     }
 }
 
-WITH base_data AS (
-    SELECT *
-    FROM platinum_buymed_vn.circa_online_prd_consumer_tracking_events
-    WHERE session_id IN (
-        SELECT DISTINCT session_id
-        FROM platinum_buymed_vn.circa_online_prd_consumer_tracking_events
-        WHERE customer_phone IS NOT NULL
-        GROUP BY session_id
-        HAVING COUNT(DISTINCT customer_phone) = 1
-    )
-),
+pre_operations {
+  ${when(incremental(), `
+    DELETE FROM ${self()}
+    WHERE created_date >= DATE_SUB(CURRENT_DATE('Asia/Ho_Chi_Minh'), INTERVAL 3 DAY);
+  `)}
+}
 
-add_phone AS (
+WITH src AS (
+
+    SELECT event_type
+         , session_id
+         , customer_phone
+         , product_id
+         , product_name
+         , quantity
+         , price
+         , created_time
+         , last_updated_time
+         , CASE
+           WHEN JSON_VALUE(extra_props, '$.user_agent') = 'circa-chat-service'                    THEN 'chat_staff'
+           WHEN JSON_VALUE(extra_props, '$.page_path') IS NULL
+                AND NOT REGEXP_CONTAINS(session_id, r'^[0-9a-f]{32}$')                             THEN 'app_unknown'
+           WHEN JSON_VALUE(extra_props, '$.page_path') IS NULL                                     THEN 'unknown'
+           WHEN JSON_VALUE(extra_props, '$.page_path') = '/'                                       THEN 'home'
+           WHEN REGEXP_CONTAINS(JSON_VALUE(extra_props, '$.page_path')
+                , r'^/(thuoc|thuc-pham-chuc-nang|duoc-my-pham|thiet-bi-va-vat-tu-y-te|hang-tieu-dung|danh-sach-san-pham|san-pham)/[^/]+$')
+                                                                                                   THEN 'product_detail'
+           WHEN REGEXP_CONTAINS(JSON_VALUE(extra_props, '$.page_path')
+                , r'^/(thuoc|thuc-pham-chuc-nang|duoc-my-pham|thiet-bi-va-vat-tu-y-te|hang-tieu-dung)$')
+                OR REGEXP_CONTAINS(JSON_VALUE(extra_props, '$.page_path'), r'^/(doi-tuong|thuong-hieu)/')
+                                                                                                   THEN 'category'
+           WHEN REGEXP_CONTAINS(JSON_VALUE(extra_props, '$.page_path'), r'^/(danh-sach-san-pham|tim-kiem)$')
+                                                                                                   THEN 'product_list'
+           WHEN JSON_VALUE(extra_props, '$.page_path') = '/gio-hang'                               THEN 'cart'
+           WHEN STARTS_WITH(JSON_VALUE(extra_props, '$.page_path'), '/gio-hang/thanh-toan')        THEN 'checkout'
+           WHEN REGEXP_CONTAINS(JSON_VALUE(extra_props, '$.page_path')
+                , r'^/(chuong-trinh-khuyen-mai|ma-giam-gia|luckywheels|sp|giai-phap)(/|$)')        THEN 'promotion'
+           WHEN STARTS_WITH(JSON_VALUE(extra_props, '$.page_path'), '/tai-khoan')                  THEN 'account'
+           WHEN REGEXP_CONTAINS(JSON_VALUE(extra_props, '$.page_path'), r'^/(suc-khoe|tin-tuc)(/|$)') THEN 'health_content'
+           WHEN REGEXP_CONTAINS(JSON_VALUE(extra_props, '$.page_path'), r'phong-kham')             THEN 'clinic'
+           WHEN REGEXP_CONTAINS(JSON_VALUE(extra_props, '$.page_path')
+                , r'^/(danh-sach-nha-thuoc|he-thong-nha-thuoc|nhuong-quyen-nha-thuoc)(/|$)')       THEN 'store'
+           WHEN REGEXP_CONTAINS(JSON_VALUE(extra_props, '$.page_path')
+                , r'^/(dat-thuoc-nhanh|dat-thuoc-theo-toa|tu-van-duoc-si|chat24)$')                THEN 'quick_order_consult'
+           ELSE 'other'   -- chính sách, giới thiệu, about-me, family...
+       END AS page_type
+       , REGEXP_CONTAINS(LOWER(IFNULL(JSON_VALUE(extra_props, '$.user_agent'), ''))
+       , r'bot|crawl|spider|externalads|externalhit|externalagent|headless|lighthouse|preview|google-agent|googleother|google-inspectiontool|restclient|python|curl')
+                                                                                                   AS is_bot   -- bot Google, Meta, Bing...
+    FROM platinum_buymed_vn.circa_online_prd_consumer_tracking_events
+     ${when(incremental(),
+      `WHERE created_date >= DATE_SUB(CURRENT_DATE('Asia/Ho_Chi_Minh'), INTERVAL 4 DAY)`)}   
+)
+, phone_gap AS (
+  
+    SELECT *,
+        IF(TIMESTAMP_DIFF(created_time,
+              LAG(created_time) OVER (PARTITION BY session_id ORDER BY created_time),
+              SECOND) > 1800, 1, 0) AS is_new_visit
+    FROM src
+)
+, phone_visit AS (
+    SELECT *,
+        SUM(is_new_visit) OVER (PARTITION BY session_id ORDER BY created_time
+                                ROWS UNBOUNDED PRECEDING) AS visit_no
+    FROM phone_gap
+)
+, add_phone AS (
     SELECT
-        t.* EXCEPT(customer_phone),
-        MAX(customer_phone) OVER (
-            PARTITION BY session_id
+        * EXCEPT(customer_phone, is_new_visit, visit_no),
+        COALESCE(
+            customer_phone,                                   -- (1) SĐT của chính dòng
+            LAST_VALUE(customer_phone IGNORE NULLS) OVER (    -- (2) SĐT gần nhất trước đó, cùng lượt ghé
+                PARTITION BY session_id, visit_no ORDER BY created_time
+                ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),
+            FIRST_VALUE(customer_phone IGNORE NULLS) OVER (   -- (3) SĐT gần nhất sau đó, cùng lượt ghé
+                PARTITION BY session_id, visit_no ORDER BY created_time
+                ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING)
         ) AS customer_phone
-    FROM base_data t
+    FROM phone_visit
 )
 
 SELECT event_type
@@ -41,10 +99,12 @@ SELECT event_type
        , product_name
        , quantity
        , price
+       , page_type
        , DATETIME_ADD(created_time, INTERVAL 7 HOUR) AS created_time
        , DATE(DATETIME_ADD(created_time, INTERVAL 7 HOUR)) AS created_date
        , DATETIME_ADD(last_updated_time, INTERVAL 7 HOUR) AS last_updated_time
 FROM add_phone
-WHERE  product_id IS NOT NULL
-    --AND customer_phone = '0563902636'
-
+WHERE product_id IS NOT NULL
+    AND (customer_phone IS NOT NULL OR NOT is_bot)  
+    ${when(incremental(),
+      `AND DATE(DATETIME_ADD(created_time, INTERVAL 7 HOUR)) >= DATE_SUB(CURRENT_DATE('Asia/Ho_Chi_Minh'), INTERVAL 3 DAY)`)}

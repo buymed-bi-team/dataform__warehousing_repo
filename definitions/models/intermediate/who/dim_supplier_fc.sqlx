@@ -35,7 +35,7 @@ config {
         pic_purchase_name: "Name of the employee who is related to pic | source: dim_supplier_fc_person_in_charge",
         cic_category_name: "Name of the employee who is related to cic | source: dim_supplier_fc_person_in_charge",
     },
-    tags: ["0h00"],
+    tags: ["1h00"],
 
 }
 
@@ -69,7 +69,8 @@ FROM ${ref(`dim_fc`)} dim_fc , ${ref(`dim_supplier`)} dim_supplier
 LEFT JOIN ${ref(`dim_supplier_fc_person_in_charge`)} pic
     ON dim_fc.fc_code = pic.fc_code
     AND dim_supplier.supplier_code = pic.supplier_code
-LEFT JOIN UNNEST(JSON_EXTRACT_ARRAY(dim_supplier.inbound_addresses)) as lt on  dim_fc.fc_code = JSON_EXTRACT_SCALAR(lt.warehouse_code)
+LEFT JOIN UNNEST(JSON_EXTRACT_ARRAY(dim_supplier.supplier_extra_props.leadtimes)) as lt on  dim_fc.fc_code = JSON_EXTRACT_SCALAR(lt.warehouse_code)
+WHERE dim_fc.fc_code IN ('BD','HN')
 QUALIFY ROW_NUMBER() OVER(PARTITION BY supplier_fc_code) = 1
 
 

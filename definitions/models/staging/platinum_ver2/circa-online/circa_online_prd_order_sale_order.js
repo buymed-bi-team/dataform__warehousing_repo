@@ -15,7 +15,7 @@ const model = new main.PlatinumModel(
     }
 );
 model.createIncremental(
-    ["0h00","12h00", "platinum_staging", "circa-online_prd_order"],
+    ["platinum_0h00","platinum_12h00", "platinum_staging", "circa-online_prd_order"],
     {
         has_src_created_date : false
     }

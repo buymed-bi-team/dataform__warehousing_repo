@@ -2,7 +2,7 @@ config {
   type: "table",
   description: "Source: marketplace_prd_order_v2_order, marketplace_prd_order_v2_order_item | Schedule: every day at 12am | PIC: dong.le",
   name: "fact_potential_sort",
-  tags: ["custom_1h_past5"],
+  tags: ["custom_1h_past10_office"],
   columns: {
     "sale_order_code": "sales order code",
     "created_date": "date the sale order was created",
@@ -96,7 +96,8 @@ WITH
             a.first_reserved_quantity as first_reserved_quantity,
             o.customer_id,
             o.channel,
-            o.shipping_ward_code AS location_code
+            o.shipping_ward_code AS location_code,
+            i.tag_code,
         FROM pick_item AS a
             LEFT JOIN (SELECT * FROM ${ref('fact_order_item')} WHERE DATE(created_at) >= DATE_SUB(CURRENT_DATE, INTERVAL 60 DAY)) AS i
                 ON a.admin_id = i.order_id
@@ -137,7 +138,8 @@ WITH
             -- d.location_code,
             a.location_code,
             TIMESTAMP_ADD(a.pack_done_at, INTERVAL 7 HOUR) AS pack_done_at,
-            a.customer_id
+            a.customer_id,
+            a.tag_code
         FROM dedup_sale_order_item a
             LEFT JOIN dedup_sale_order b
                 ON a.sale_order_code = b.sale_order_code

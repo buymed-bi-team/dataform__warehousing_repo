@@ -1,8 +1,24 @@
 config {
-    type: 'view',
+    type: 'incremental',
     schema: "buymed_innovation",
     description: `Voucher in the Vietnam marketplace.`,
-    tags: ['AI_THUOCSI_VN']
+    tags: ['AI_THUOCSI_VN', "innovation_30m", "Weekend"],
+    //uniqueKey: ["order_id", "mg_id"],
+    bigquery: {
+        partitionBy: "DATE(created_time)",
+        clusterBy: ["voucher_code", "channel","customer_id"]
+    },
+}
+
+pre_operations {
+    ${when(
+        incremental(),
+        `     
+            DELETE FROM ${self()}
+            WHERE DATE(created_time) >= DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 1 MONTH);            
+        `
+        )
+    }
 }
 
 WITH 
@@ -28,9 +44,22 @@ WITH
         FROM ${source.platinum}.marketplace_prd_order_v2_order AS a
             , UNNEST(JSON_QUERY_ARRAY(a.redeem_apply_result)) AS r
         WHERE 1=1
-            AND a.created_date >= "2025-01-01"
+            AND a.created_date >= ${when(incremental(), `DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 1 MONTH)`, `"2025-01-01"`)}
             AND a.status <> "CANCEL"
     ),
+
+    voucher_invoice AS (
+        SELECT
+            order_id
+            , JSON_VALUE(v, "$.voucher_code") AS voucher_code
+            , SUM(SAFE_CAST(JSON_VALUE(v, "$.discount_value") AS FLOAT64)) AS discount_value
+        FROM platinum_buymed_vn.accounting_prd_invoice_order_invoice_item
+            , UNNEST(JSON_QUERY_ARRAY(extra_props, "$.voucher_details")) AS v
+        WHERE 1=1
+            AND created_date >= ${when(incremental(), `DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 1 MONTH)`, `"2026-12-10"`)}
+            AND JSON_VALUE(extra_props, "$.fee_type") = "TRADE_DISCOUNT"
+        GROUP BY ALL
+    ), 
 
     final AS (
         SELECT 
@@ -40,11 +69,11 @@ WITH
             , g.province_name
             , g.region_name
             , g.urban_rural
-            , JSON_VALUE(v.extra_props, "$.charge_fee") AS charge_fee
+            , v.charge_fee
             , v.promotion_id
             , v.promotion_name
             , CASE
-                WHEN LOWER(v.created_by_user_name) IN ('minh.vothanh', 'dat.hoquang') THEN 'TenderPortal'
+                -- WHEN LOWER(v.created_by_user_name) IN ('minh.vothanh', 'dat.hoquang') THEN 'TenderPortal'
                 WHEN LOWER(a.voucher_code) LIKE '%chuyenkhoan%'            THEN 'ChuyenKhoan'
                 WHEN LOWER(a.voucher_code) LIKE '%tichluy%'                THEN 'TichLuy'
                 WHEN LOWER(a.voucher_code) LIKE 'w25%'                     THEN 'SupOps'
@@ -88,24 +117,26 @@ WITH
             END AS voucher_code_group
             , CASE
         --         WHEN (JSON_QUERY(and_conditions, "$.PRODUCT") IS NOT NULL OR JSON_QUERY(and_conditions, "$.PRODUCT_TAG") IS NOT NULL) AND JSON_QUERY(and_conditions, "$.ORDER_VALUE") IS NOT NULL THEN "PRODUCT_AND_ORDER"
-                WHEN JSON_QUERY(and_conditions, "$.PRODUCT") IS NOT NULL OR JSON_QUERY(and_conditions, "$.PRODUCT_TAG") IS NOT NULL THEN "PRODUCT"
-                WHEN JSON_QUERY(and_conditions, "$.ORDER_VALUE") IS NOT NULL THEN "ORDER"
+                WHEN product_condition_product_id IS NOT NULL OR product_tag_condition_tag_code IS NOT NULL THEN "PRODUCT"
+                WHEN order_condition_min_total_price IS NOT NULL THEN "ORDER"
                 ELSE "OTHER"
             END AS condition_type
         FROM cte AS a
             LEFT JOIN (
-                SELECT key, mg_id, usage_type, start_time, applied_customers, created_by_user_name, promotion_id, promotion_name, public_time, max_usage, type, status, created_by, voucher_id, code, end_time, max_usage_per_customer, created_time, hash_tag, last_updated_time, updated_by, usage_total, and_conditions, apply_type, customer_apply_type, display_name, promotion_type, rewards, scopes, system_note, is_migrate_user_code, system_display, voucher_group_code, max_auto_apply_count, voucher_status, synced_at, extra_props, action, ingest_time, created_date, platinum_refresh 
-                FROM ${source.platinum}.marketplace_prd_promotion_voucher 
-                UNION ALL
-                SELECT key, mg_id, usage_type, start_time, applied_customers, created_by_user_name, promotion_id, promotion_name, public_time, max_usage, type, status, created_by, voucher_id, code, end_time, max_usage_per_customer, created_time, hash_tag, last_updated_time, updated_by, usage_total, and_conditions, apply_type, customer_apply_type, display_name, promotion_type, rewards, scopes, system_note, is_migrate_user_code, system_display, voucher_group_code, max_auto_apply_count, voucher_status, synced_at, extra_props, action, ingest_time, created_date, platinum_refresh
-                FROM ${source.platinum}.marketplace_prd_promotion_voucher_archived
-                WHERE created_date >= "2024-12-01"
-            ) AS v ON a.voucher_code = v.code
+                SELECT *
+                FROM ${ref("buymed_innovation", "thuocsi_vn_dim_voucher")}
+                -- SELECT key, mg_id, usage_type, start_time, applied_customers, created_by_user_name, promotion_id, promotion_name, public_time, max_usage, type, status, created_by, voucher_id, code, end_time, max_usage_per_customer, created_time, hash_tag, last_updated_time, updated_by, usage_total, and_conditions, apply_type, customer_apply_type, display_name, promotion_type, rewards, scopes, system_note, is_migrate_user_code, system_display, voucher_group_code, max_auto_apply_count, voucher_status, synced_at, extra_props, action, ingest_time, created_date, platinum_refresh 
+                -- FROM ${source.platinum}.marketplace_prd_promotion_voucher 
+                -- UNION ALL
+                -- SELECT key, mg_id, usage_type, start_time, applied_customers, created_by_user_name, promotion_id, promotion_name, public_time, max_usage, type, status, created_by, voucher_id, code, end_time, max_usage_per_customer, created_time, hash_tag, last_updated_time, updated_by, usage_total, and_conditions, apply_type, customer_apply_type, display_name, promotion_type, rewards, scopes, system_note, is_migrate_user_code, system_display, voucher_group_code, max_auto_apply_count, voucher_status, synced_at, extra_props, action, ingest_time, created_date, platinum_refresh
+                -- FROM ${source.platinum}.marketplace_prd_promotion_voucher_archived
+                -- WHERE created_date >= "2024-12-01"
+            ) AS v ON a.voucher_code = v.voucher_code
             LEFT JOIN ${ref('gold_buymed_vn2','dim_geo_location')} AS g ON a.shipping_ward_code = g.location_code
     )
 
 SELECT
-    *
+    a.*
     , CASE
         WHEN LOWER(voucher_code_group) = "tichluy" THEN "LOYALTY"
         WHEN charge_fee = "COMMERCIAL_BRANDED_SPONSORSHIP" THEN "SPONSORSHIP"
@@ -114,5 +145,7 @@ SELECT
         WHEN condition_type = "ORDER" THEN "ORDER"
         ELSE "OTHER"
     END AS voucher_classification
-FROM final 
-
+    , IF(b.voucher_code IS NOT NULL, TRUE, FALSE) AS include_in_invoice
+    , IF(b.voucher_code IS NOT NULL, b.discount_value, NULL) AS discount_value_in_invoice
+FROM final AS a
+    LEFT JOIN voucher_invoice AS b ON a.voucher_code = b.voucher_code AND a.order_id = b.order_id

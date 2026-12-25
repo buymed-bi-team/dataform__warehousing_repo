@@ -9,7 +9,7 @@ config {
         Source: 
             ${source.silver}.marketplace_prd_product_v2_product_market_price
         `,
-    tags: ["custom_1h_past10", "PRICING"]
+    tags: ["custom_1h_past10_office", "PRICING"]
 }
 
 WITH 
@@ -37,6 +37,7 @@ WITH
         d.price_after_discount_level5,
         d.product_voucher_discount,
         d.voucher_code,
+        d.voucher_code_layer_2,
         a.sku_key_sales_region_code
 
     from ${ref('adhoc_pricing_display_price_full')} a

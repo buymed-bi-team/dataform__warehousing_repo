@@ -1,0 +1,39 @@
+config {
+    type: 'view',
+    schema: "buymed_innovation",
+    description: `Customer Catalog in the Vietnam marketplace.`,
+    tags: ['AI_THUOCSI_VN']
+}
+
+WITH
+    catalog AS (
+        SELECT
+            customer_id
+            , product_id
+            , customer_catalog_created_time + INTERVAL 7 HOUR AS catalog_upload_time
+        FROM platinum_buymed_vn.marketplace_prd_order_v2_customer_catalog_manual
+    ),
+
+    import AS (
+        SELECT
+            customer_id
+            , PARSE_JSON(request) AS request_parse
+            , PARSE_JSON(response) AS response_parse
+            , JSON_VALUE(request_parse, '$.uom') AS catalog_upload_unit
+            , SAFE_CAST(REGEXP_REPLACE(JSON_VALUE(request_parse, '$.price'), r'\,', '') AS FLOAT64) AS catalog_upload_price
+            , SAFE_CAST(REGEXP_REPLACE(JSON_VALUE(request_parse, '$.retail_price'), r'\,', '') AS FLOAT64) AS catalog_upload_retail_price
+            , JSON_VALUE(request_parse, '$.supplier') AS catalog_upload_supplier
+            , selected_product_id
+        FROM platinum_buymed_vn.marketplace_prd_order_v2_customer_catalog_import_result_detail
+        WHERE 1=1
+        QUALIFY ROW_NUMBER() over (PARTITION BY customer_id, selected_product_id ORDER BY created_time) = 1
+    )
+
+SELECT
+    a.*
+    , b.* EXCEPT (customer_id, selected_product_id, request_parse, response_parse)
+    , c.product_name
+FROM  catalog AS a
+    LEFT JOIN import AS b ON a.customer_id = b.customer_id AND a.product_id = b.selected_product_id
+    LEFT JOIN ${ref("gold_buymed_vn2", "dim_product")} AS c ON a.product_id = c.product_id
+WHERE 1=1

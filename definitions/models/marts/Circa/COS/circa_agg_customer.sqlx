@@ -18,6 +18,8 @@ WITH customer_base AS (
 SELECT
      o.customer_phone_cleaned
     ,MAX(NULLIF(NULLIF(o.gender, 'UNKNOWN'), '')) AS gender
+    ,ARRAY_AGG(o.tag IGNORE NULLS ORDER BY o.created_date DESC LIMIT 1)[SAFE_OFFSET(0)] AS tag
+    ,MAX(o.age)  AS customer_age
     ,MAX(o.title) AS title
     ,COUNT(DISTINCT o.order_code) AS total_orders
     ,MIN(o.created_date) AS first_order
@@ -54,12 +56,31 @@ FROM ${ref('gold_buymed_vn2','cos_fact_order')} o
 LEFT JOIN  ${ref('gold_buymed_vn2','cos_fact_order_item')} oi ON o.order_id = oi.order_id
 WHERE o.status IN ('COMPLETED', 'COMPLETE_SHIPPING')
         AND o.customer_phone_cleaned IS NOT NULL
-GROUP BY o.customer_phone_cleaned
+GROUP BY ALL
 ORDER BY cnt_online DESC
 )
 
 SELECT
      cb.*
+        , CASE
+        WHEN customer_age BETWEEN 0 AND 120 THEN
+          CASE
+            WHEN customer_age < 18 THEN '<18'
+            WHEN customer_age <= 27 THEN '18-27'
+            WHEN customer_age <= 43 THEN '28-43'
+            WHEN customer_age <= 59 THEN '44-59'
+            ELSE '>=60'
+          END
+        ELSE
+          CASE tag
+            WHEN 'UNDER_18'    THEN '<18'
+            WHEN 'GEN_Z'       THEN '18-27'
+            WHEN 'MILLENNIALS' THEN '28-43'
+            WHEN 'GEN_X'       THEN '44-59'
+            WHEN 'OLDER'       THEN '>=60'
+            ELSE 'Unknown'
+          END
+      END                                                            AS age_group
     ,ROUND(SAFE_DIVIDE(cb.gmv, cb.total_orders)) AS aov
     ,ROUND(SAFE_DIVIDE(
         DATE_DIFF(DATE(cb.last_order), DATE(cb.first_order), DAY)

@@ -2,11 +2,11 @@ config {
     type: 'incremental',
     schema: "buymed_innovation",
     description: `All orders item in the Vietnam marketplace (including tender orders).`,
-    tags: ['AI_THUOCSI_VN', "innovation_20m", "Weekend"],
+    tags: ['AI_THUOCSI_VN', "innovation_30m", "Weekend"],
     //uniqueKey: ["order_id", "mg_id"],
     bigquery: {
         partitionBy: "DATE(created_time)",
-        clusterBy: ["product_id", "sku_key","seller_class", "channel"]
+        clusterBy: ["product_id", "sku_key", "channel","customer_id"]
     },
 }
 
@@ -28,6 +28,7 @@ WITH
             , FORMAT_DATE("%Y-%m", created_date ) AS year_month
             , DATE_TRUNC(created_date, MONTH) AS som
             , DATETIME(created_time, "+7") AS created_time
+            , DATETIME(confirmation_date, "+7") AS confirmation_time
             , DATETIME(d.delivered_time, "+7") AS delivered_time
             , order_id
             , sale_order_code
@@ -47,7 +48,11 @@ WITH
                 ELSE a.customer_district_code
             END AS shipping_ward_code,
             total_discount,
-            a.warehouse_code,
+            COALESCE(
+                SUBSTR(a.sale_order_code, 3, 2)
+                , a.warehouse_code
+                , fc.fc_code
+              ) AS warehouse_code,
             SAFE_CAST(JSON_VALUE(a.invoice, '$.invoice_request') AS BOOLEAN) AS invoice_request,
             payment_method,
             CONCAT(
@@ -66,6 +71,7 @@ WITH
                 FROM  ${source.platinum}.warehouse_prd_core_delivery_order
                 GROUP BY ALL
             ) AS d ON a.order_id = d.admin_id
+            LEFT JOIN ${ref("gold_buymed_vn2", "dim_fc_service_area")} AS fc ON fc.service_area_code = a.province_code
         WHERE 1=1
             -- AND created_date >= "2022-01-01"
             AND a.created_date >= ${when(incremental(), `DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 1 MONTH)`, `"2025-01-01"`)}
@@ -76,6 +82,7 @@ WITH
             , FORMAT_DATE("%Y-%m", created_date ) AS year_month
             , DATE_TRUNC(created_date, MONTH) AS som
             , DATETIME(created_time, "+7") AS created_time
+            , DATETIME(confirmation_date, "+7") AS confirmation_time
             , DATETIME(a.delivered_time, "+7") AS delivered_time
             , order_id
             , sale_order_code
@@ -161,9 +168,11 @@ WITH
             , a.order_id
             , sale_order_code
             , a.product_id
-            , CONCAT(a.product_id, "_", a.seller_code, "_", o.warehouse_code) AS sku_key
+            , CONCAT(sku.product_id, "_", sku.seller_code, "_", o.warehouse_code) AS sku_key
             , a.price AS unit_price
             , a.quantity AS ordered_quantity
+            , a.outbound_quantity 
+            , a.returned_quantity
             , a.total_price
             , a.price * a.outbound_quantity AS total_outbound
             , s.seller_class
@@ -180,10 +189,12 @@ WITH
             , invoice_request
             , payment_method
             , customer_id_source
+            , a.event_screen
         FROM ${source.platinum}.marketplace_prd_order_v2_order_item AS a
             LEFT JOIN ${source.platinum}.seller_prd_core_seller AS s ON a.seller_code = s.code
             LEFT JOIN fact_order AS o ON a.order_id = o.order_id
             LEFT JOIN ${ref('gold_buymed_vn2','dim_geo_location')} AS g ON o.shipping_ward_code = g.location_code
+            LEFT JOIN ${ref('gold_buymed_vn2','dim_sku')} AS sku ON sku.sku_code = a.sku
         WHERE 1=1
             -- AND a.created_date >= "2025-01-01"
             AND a.created_date >= ${when(incremental(), `DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 1 MONTH)`, `"2025-01-01"`)}
@@ -201,6 +212,8 @@ WITH
             , CONCAT(a.product_id, "_", a.seller_code, "_", o.warehouse_code) AS sku_key
             , a.price
             , a.quantity AS ordered_quantity
+            , a.quantity
+            , NULL
             , a.total_amount
             , LEAST(COALESCE(SAFE_CAST(JSON_VALUE(a.extra_props, "$.completed_quantity")  AS INT64), quantity), quantity) * price AS total_outbound
             , "INTERNAL" AS seller_class
@@ -217,6 +230,7 @@ WITH
             , invoice_request
             , payment_method
             , customer_id_source
+            , SAFE_CAST(NULL AS STRING)
         FROM ${source.platinum}.tender_prd_core_tender_order_items AS a
             LEFT JOIN fact_order AS o ON a.order_id = o.order_id
             LEFT JOIN ${ref('gold_buymed_vn2','dim_geo_location')} AS g ON o.shipping_ward_code = g.location_code

@@ -24,6 +24,7 @@ SELECT
     , item_code
     , s.retail_price_type
     , s.retail_price_value
+    , p.is_combo
 FROM `lakehouse-prod-394907.gold_buymed_cam.dim_sku` AS s
     LEFT JOIN `lakehouse-prod-394907.gold_buymed_cam.dim_product` AS p ON s.product_id = p.product_id
     LEFT JOIN lakehouse-prod-394907.platinum_buymed_cam.seller_prd_core_seller AS sl ON sl.code = s.seller_code

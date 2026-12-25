@@ -1,0 +1,42 @@
+config {
+  type: "table",
+  description: "Each customer-product pair bought for the first time from 01/11/2026",
+  tags: ["custom_2h_past10"]
+}
+
+WITH
+    base AS (
+        SELECT DISTINCT
+            DATE("2026-10-31") AS date
+            , oi.customer_id
+            , oi.product_id
+        FROM ${ref("fact_order_item")} AS oi
+            LEFT JOIN ${ref("fact_order")} AS o ON oi.order_id = o.order_id
+        WHERE 1=1
+            AND DATE(oi.created_at) <= '2026-10-31'
+            AND DATE(o.created_at) <= '2026-10-31'
+            AND o.order_status <> 'CANCEL'
+            AND o.channel <> 'TENDER'
+    ),
+
+    _new AS (
+        SELECT DISTINCT
+            DATE(oi.created_at) AS date
+            , oi.customer_id
+            , oi.product_id
+            , CONCAT(oi.customer_id, '_', oi.product_id) AS customer_product
+        FROM ${ref("fact_order_item")} AS oi
+            LEFT JOIN ${ref("fact_order")} AS o ON oi.order_id = o.order_id
+        WHERE 1=1
+            AND DATE(oi.created_at) >= '2026-11-01'
+            AND DATE(o.created_at) >= '2026-11-01'
+            AND o.order_status <> 'CANCEL'
+            AND o.channel <> 'TENDER'
+            AND NOT EXISTS (SELECT 1 FROM base WHERE base.customer_id = oi.customer_id AND base.product_id = oi.product_id)
+        GROUP BY ALL
+        QUALIFY ROW_NUMBER() OVER (PARTITION BY customer_product ORDER BY date) = 1
+    )
+
+SELECT
+    *
+FROM _new

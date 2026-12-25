@@ -11,17 +11,21 @@ config {
             ${source.ref}.dim_sku, 
             ${source.ref}.dim_incoming_quantity_sku
         `,
-    tags: ["custom_1h_past5"]
+    tags: ["custom_2h_past10", "1h00"]
 }
 
 WITH
     incoming AS (
         SELECT
-            sku
+            sku_code AS sku
             , fc_code
-            , SUM(quantity) AS incoming_quantity
-        FROM ${ref('dim_incoming_quantity_sku')}
-        GROUP BY sku, fc_code
+            , SUM(incoming_quantity) AS incoming_quantity
+            , SUM(IF(incoming_type = 'IN-FC', incoming_quantity, 0))  AS incoming_quantity_in_fc
+            , SUM(IF(incoming_type = 'IN-HUB', incoming_quantity, 0))  AS incoming_quantity_in_hub
+            , STRING_AGG(IF(incoming_type = 'IN-FC' AND incoming_quantity > 0, po_code, NULL), ",") AS po_code_in_fc
+            , STRING_AGG(IF(incoming_type = 'IN-HUB' AND incoming_quantity > 0, po_code, NULL), ",") AS po_code_in_hub
+        FROM ${ref('fact_stock_incoming')}
+        GROUP BY ALL
     ),
 
     po_draft AS (
@@ -97,6 +101,10 @@ WITH
 SELECT
     a.*
     , b.incoming_quantity
+    , b.incoming_quantity_in_fc
+    , b.incoming_quantity_in_hub
+    , b.po_code_in_fc
+    , b.po_code_in_hub
     , u.unavailable_quantity
     , p.po_draft_quantity
 FROM inventory AS a

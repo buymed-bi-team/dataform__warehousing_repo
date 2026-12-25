@@ -11,7 +11,7 @@ config {
             ${source.ref}.dim_customer,
             ${source.ref}.dim_calendar
         `,
-    tags: ["custom_1h_past5"],
+    tags: ["custom_1h_past10_office"],
     bigquery: {
         partitionBy: "som",
         clusterBy: ["customer_id"]
@@ -30,7 +30,7 @@ WITH
             ${ref('fact_order')} AS C
         WHERE
             order_status <> "CANCEL"
-            AND channel IN ("MARKETPLACE", "CIRCA")
+            AND channel IN ("MARKETPLACE")
     )
 
     , order_item_l3m AS (
@@ -44,7 +44,7 @@ WITH
             LEFT JOIN ${ref('fact_order')} AS o USING(order_id)
         WHERE
             order_status <> "CANCEL"
-            AND channel IN ("MARKETPLACE" , "CIRCA")
+            AND channel IN ("MARKETPLACE" )
             AND DATE(oi.created_at) >= DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 3 MONTH)
             AND DATE(o.created_at) >= DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 3 MONTH)
         GROUP BY ALL
@@ -157,10 +157,20 @@ SELECT
         WHEN days_return_active BETWEEN 30 AND 59 THEN "REACQUIRED_AFTER_CHURN_30D"
         WHEN days_return_active >= 60 THEN "REACQUIRED_AFTER_CHURN_60D"
       END AS customer_reacquired_type
+    , IF(
+        customer_business_status = "ACTIVE"
+        , CASE
+            WHEN DATE_TRUNC(first_order_time_without_cancel_ever, MONTH) = som THEN "NEW_CUSTOMER"
+            WHEN DATE_TRUNC(last_order_time_without_cancel_before_current_month, MONTH) = DATE_TRUNC(first_order_time_without_cancel_in_current_month, MONTH ) - INTERVAL 1 MONTH THEN "REPEAT_CUSTOMER"
+            WHEN DATE_TRUNC(last_order_time_without_cancel_before_current_month, MONTH) < DATE_TRUNC(first_order_time_without_cancel_in_current_month, MONTH ) - INTERVAL 1 MONTH THEN "REACQUIRED_CUSTOMER"
+          END
+        , NULL
+      ) AS customer_active_type_by_month
 FROM classify
 UNION ALL
 SELECT
     *
     , NULL AS customer_active_type
     , NULL AS customer_reacquired_type
+    , NULL
 FROM user_only

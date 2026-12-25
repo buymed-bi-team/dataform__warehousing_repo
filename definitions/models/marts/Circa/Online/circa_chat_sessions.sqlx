@@ -1,7 +1,7 @@
 config {
-    type: "incremental",
+    type: "table",
     description: `PIC: huyen.ngo; model_type: Table ;schedule: At minute 10 every 1 hour.Circa online order `,
-    tags: ['custom_1h_past15'],
+    tags: ['custom_2h_past10'],
     name: "circa_chat_sessions",
     columns: {
 
@@ -13,45 +13,33 @@ config {
     }
 }
 
-js {
-    const start_date =
-        ` DATE_SUB(CURRENT_DATE(), INTERVAL 10 DAY) `
-    const end_date = ` CURRENT_DATE() `
-}
-pre_operations {
-  DELETE
-  FROM
-    ${self()}
-  WHERE
-    session_created_date >= ${start_date}
-}
+WITH sessions AS (
+  SELECT o.session_id                                          AS session_id
+        ,o.status                                              AS status -- AI/PHARM/CLOSED
+        ,DATETIME(o.created_at, 'Asia/Ho_Chi_Minh')            AS session_created_at
+        ,DATE(DATETIME(o.created_at, 'Asia/Ho_Chi_Minh'))      AS session_created_date
+        ,DATETIME(o.updated_at, 'Asia/Ho_Chi_Minh')            AS session_updated_at
+        ,DATETIME(o.last_message_at, 'Asia/Ho_Chi_Minh')       AS session_last_updated_at
+        ,o.user_id                                             AS user_id
+        ,JSON_VALUE(o.customer, '$.name')                      AS customer_name
+        ,JSON_VALUE(o.customer, '$.address')                   AS address
+        ,JSON_VALUE(o.customer, '$.phone')                     AS phone
+        ,o.message_count                                       AS message_count
+        ,o.last_intent                                         AS last_intent
+        ,o.cart_session_id                                     AS cart_session_id
+        ,o.conversation_summary                                AS conversation_summary
+        ,o.summary_updated_at                                  AS summary_updated_at
+  FROM platinum_buymed_vn.circa_chat_chat_sessions o
+  WHERE o.created_date >= '2026-02-01'
+  QUALIFY ROW_NUMBER() OVER (PARTITION BY o.session_id ORDER BY o.updated_at DESC, o.synced_at DESC) = 1
+)
 
-
-SELECT DISTINCT o.session_id
-                ,o.status -- AI/PHARM/CLOSED
-                ,DATETIME(o.created_at , 'Asia/Ho_Chi_Minh') AS session_created_at
-                ,DATE(DATETIME(o.created_at , 'Asia/Ho_Chi_Minh')) AS session_created_date
-                ,DATETIME(o.updated_at , 'Asia/Ho_Chi_Minh') AS session_updated_at
-                ,DATETIME(o.last_message_at , 'Asia/Ho_Chi_Minh')  AS session_last_updated_at
-                ,o.user_id
-                ,JSON_VALUE(o.customer, '$.name')                                              AS customer_name
-                ,JSON_VALUE(o.customer, '$.address')                                            AS address
-                ,JSON_VALUE(o.customer, '$.phone')                                              AS phone
-                ,o.message_count
-                ,DATETIME(TIMESTAMP(JSON_VALUE(o.analytics, '$.session_start')) , 'Asia/Ho_Chi_Minh')  AS session_start
-                ,o.last_intent
-                ,o.cart_session_id
-                ,o.conversation_summary
-                ,o.summary_updated_at
-                ,i.sender_type --customer/AI
-                ,i.content
-                ,i.content_type --text,...
-                ,DATETIME(i.created_at, 'Asia/Ho_Chi_Minh')  AS messages_created_at
-                ,DATE(DATETIME(i.created_at, 'Asia/Ho_Chi_Minh'))  AS messages_created_date
-FROM platinum_buymed_vn.circa_chat_chat_sessions o 
-LEFT JOIN platinum_buymed_vn.circa_chat_chat_messages i ON o.session_id = i.session_id
-WHERE o.created_date >=  ${when(incremental(), start_date, `'2026-02-01'`)}
-
-
-
+SELECT s.*
+      ,i.sender_type                                           AS sender_type -- customer/AI
+      ,i.content                                               AS content
+      ,i.content_type                                          AS content_type -- text,...
+      ,DATETIME(i.created_at, 'Asia/Ho_Chi_Minh')              AS messages_created_at
+      ,DATE(DATETIME(i.created_at, 'Asia/Ho_Chi_Minh'))        AS messages_created_date
+FROM sessions s
+LEFT JOIN platinum_buymed_vn.circa_chat_chat_messages i ON s.session_id = i.session_id
 

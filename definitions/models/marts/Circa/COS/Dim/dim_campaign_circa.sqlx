@@ -4,7 +4,7 @@ config {
                   model_type: Table ;
                   schedule: At minute 15 every 1 hour.
                   dim_campaign_circa: all campaign of Circa`,
-    tags: ["custom_1h_past15"],
+    tags: ["custom_1h_past10_office"],
     name: "dim_campaign_circa"
 }
 
@@ -14,26 +14,25 @@ WITH voucher AS (
         , client_id
         , COUNT(DISTINCT voucher_id) AS no_voucher
         , COUNT(DISTINCT CASE WHEN is_expired = FALSE THEN voucher_id END) AS no_voucher_valid
-    FROM lakehouse-prod-394907.gold_buymed_vn2.dim_promotion_voucher_circa
+    FROM ${ref('gold_buymed_vn2','dim_promotion_voucher_circa')} 
     GROUP BY promotion_campaign_id, client_id
-),
-deal AS (
+)
+, deal AS (
     SELECT 
           promotion_campaign_id
         , client_id
         , COUNT(DISTINCT id) AS no_deal
         , COUNT(DISTINCT CASE WHEN is_expired = FALSE THEN id END) AS no_deal_valid
-    FROM lakehouse-prod-394907.gold_buymed_vn2.dim_promotion_event_circa
+    FROM ${ref('gold_buymed_vn2','dim_promotion_event_circa')}  
     GROUP BY promotion_campaign_id, client_id
 )
-,
-gift AS (
+, gift AS (
     SELECT 
           promotion_campaign_id
         , client_id
         , COUNT(DISTINCT id) AS no_gift
         , COUNT(DISTINCT CASE WHEN is_expired = FALSE THEN id END) AS no_gift_valid
-    FROM lakehouse-prod-394907.gold_buymed_vn2.dim_promotion_gift
+    FROM ${ref('gold_buymed_vn2','dim_promotion_gift')}  
     GROUP BY promotion_campaign_id, client_id
 )
 SELECT  
@@ -49,16 +48,6 @@ SELECT
     , COALESCE(deal.no_deal_valid, 0) AS no_deal_valid
     , COALESCE(gift.no_gift, 0) AS no_gift
     , CASE 
-        WHEN COALESCE(voucher.no_voucher, 0) <> 0 AND COALESCE(deal.no_deal, 0) <> 0 AND COALESCE(gift.no_gift, 0) <> 0  THEN 'voucher+deal+gift'
-        WHEN COALESCE(voucher.no_voucher, 0) <> 0 AND COALESCE(deal.no_deal, 0) <> 0 AND COALESCE(gift.no_gift, 0) = 0  THEN 'voucher+deal'
-        WHEN COALESCE(gift.no_gift, 0) <> 0 AND COALESCE(voucher.no_voucher, 0) <> 0 AND COALESCE(deal.no_deal, 0) = 0 THEN 'voucher+gift'
-        WHEN COALESCE(gift.no_gift, 0) <> 0 AND COALESCE(voucher.no_voucher, 0) = 0 AND COALESCE(deal.no_deal, 0) <> 0 THEN 'gift+deal'
-        WHEN COALESCE(voucher.no_voucher, 0) <> 0 AND COALESCE(deal.no_deal, 0) = 0 AND COALESCE(gift.no_gift, 0) = 0 THEN 'voucher'
-        WHEN COALESCE(deal.no_deal, 0) <> 0  AND COALESCE(voucher.no_voucher, 0) = 0 AND COALESCE(gift.no_gift, 0) = 0 THEN 'deal' 
-        WHEN COALESCE(gift.no_gift, 0) <> 0 AND COALESCE(voucher.no_voucher, 0) = 0 THEN 'gift'
-        ELSE NULL
-      END AS campaign_type
-    , CASE 
         WHEN COALESCE(voucher.no_voucher_valid, 0) = 0 AND COALESCE(deal.no_deal_valid, 0) = 0 
             THEN TRUE 
         ELSE FALSE
@@ -71,17 +60,12 @@ SELECT
     , c.updated_by
     , c.is_default
 
-FROM lakehouse-prod-394907.buymed_circa_v2.promotion_promotion_campaign c
-LEFT JOIN lakehouse-prod-394907.buymed_circa_v2.entity_entity e 
-    ON c.created_by = e.id AND c.client_id = e.client_id
-LEFT JOIN lakehouse-prod-394907.buymed_circa_v2.entity_client cl 
-    ON c.client_id = cl.id 
-LEFT JOIN voucher 
-    ON c.id = voucher.promotion_campaign_id AND c.client_id = voucher.client_id
-LEFT JOIN deal 
-    ON c.id = deal.promotion_campaign_id AND c.client_id = deal.client_id
-LEFT JOIN gift
-    ON c.id = gift.promotion_campaign_id AND c.client_id = gift.client_id
+FROM buymed_circa_v2.promotion_promotion_campaign c
+LEFT JOIN buymed_circa_v2.entity_entity e  ON c.created_by = e.id AND c.client_id = e.client_id
+LEFT JOIN buymed_circa_v2.entity_client cl  ON c.client_id = cl.id 
+LEFT JOIN voucher ON c.id = voucher.promotion_campaign_id AND c.client_id = voucher.client_id
+LEFT JOIN deal ON c.id = deal.promotion_campaign_id AND c.client_id = deal.client_id
+LEFT JOIN gift ON c.id = gift.promotion_campaign_id AND c.client_id = gift.client_id
 WHERE c.name NOT LIKE '%Tech Test%'
   AND c.name NOT IN (
           'TECH GTHIEU KHÁCH 2', '[TECH] - Chương trình giới thiệu'
@@ -90,5 +74,4 @@ WHERE c.name NOT LIKE '%Tech Test%'
         , 'test10k', 'Test tặng vc 10k', 'Test tặng vc 20k', 'test' 
       )
   AND c.client_id NOT IN (5,6)
-
 ORDER BY created_at DESC

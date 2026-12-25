@@ -1,0 +1,23 @@
+
+const model = new main.PlatinumModel(
+    "seller_prd_mis_cofund_order_line",
+    {
+        target_schema : "platinum_buymed_vn__stg", // Use for document
+        // customAssertionsSchema : `dataform_playground_assertions`,
+        // source_schema = source.silver,
+        // description = ``,
+
+        has_lastUpdatedTime : false,
+        has_createdTime : false,
+        bigquery: {
+            partitionBy: "created_date",
+        }
+    }
+);
+model.createIncremental(
+    [ "platinum_staging", "seller_prd_mis"],
+    {
+        has_src_created_date : false,
+        ingestCutOffInterval : "INTERVAL 1 MONTH"
+    }
+);

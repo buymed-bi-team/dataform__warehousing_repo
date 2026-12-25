@@ -3,7 +3,7 @@ config {
     description: `"tracking_purchase_put - Tracking quy trình nhận hàng qua phiếu GR, put lên kệ bằng phiếu PUT
                    PIC: huyen.ngo; model_type: Table ;schedule: At minute 15 every hour`,
     /**/
-    tags: ["custom_1h_past15"],
+    tags: ["custom_1h_past10_office"],
     name: "fact_tracking_purchase_put",
     columns: {
         
@@ -67,7 +67,7 @@ WITH purchase_order AS (
                AND purchase_order.item_id = t.ref_id
                AND purchase_order.product_id = t.product_id
                AND purchase_order.client_id = t.client_id
-    LEFT JOIN ${source.ref}.cos_dim_product td ON t.product_id = td.product_id
+    LEFT JOIN ${source.ref}.circa_dim_master_product td ON t.product_id = td.product_id
     LEFT JOIN (SELECT * FROM gold_buymed_vn2.circa_dim_retail_unit
     QUALIFY ROW_NUMBER() OVER (PARTITION BY product_id ORDER BY convert_rate) = 1
                        ) cv ON cv.product_id = t.product_id

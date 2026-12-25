@@ -1,0 +1,81 @@
+config {
+  type: "table",
+  schema: "gold_buymed_vn2",
+  name: "circa_online_fact_area_tracking",
+  description: "PIC: huyen.ngo; model_type: Table; schedule: At minute 10 every 1 hour. Gồm đơn hoàn tất và đơn hủy do tồn kho",
+  tags: ["custom_1h_past20"]
+}
+
+WITH province_area_map AS (
+SELECT province_code
+      , code AS area
+FROM platinum_buymed_vn.circa_online_prd_product_sell_area
+, UNNEST(JSON_VALUE_ARRAY(province_codes)) AS province_code
+)
+, order_completed AS (                               
+  SELECT
+    o.created_date
+    , o.reference_order_in_platform AS order_code   
+    , o.order_code AS pos_order_code                 
+    , 'COMPLETED' AS order_type
+    , o.pos_code
+    , m.area
+    , oi.product_id
+    , oi.unit
+    , oi.unit_price_before_discount
+    , oi.unit_price
+    , SUM(oi.quantity) AS quantity                  
+    , SUM(COALESCE(oi.qty_rt, 0)) AS qty_return
+  FROM gold_buymed_vn2.cos_fact_order AS o
+  JOIN gold_buymed_vn2.cos_fact_order_item AS oi ON o.order_id = oi.order_id
+  LEFT JOIN gold_buymed_vn2.dim_province AS dp ON o.customer_province = dp.province_name
+  LEFT JOIN province_area_map AS m ON dp.province_code = m.province_code
+  WHERE o.type = 'ONLINE'
+    AND o.status = 'COMPLETED'
+    AND o.created_date >= '2026-01-01'
+    AND oi.created_date >= '2026-01-01'
+  GROUP BY ALL
+)
+, order_cancel_stock AS (                            
+  SELECT
+    o.created_date
+    , o.order_code
+    , o.assigned_order_codes AS pos_order_code
+    , 'CANCEL_STOCK' AS order_type
+    , o.assigned_pos_code AS pos_code
+    , m.area
+    , oi.product_id
+    , oi.unit
+    , CAST(oi.origin_price AS FLOAT64) AS unit_price_before_discount
+    , CAST(oi.price AS FLOAT64) AS unit_price
+    , CAST(SUM(oi.quantity) AS FLOAT64) AS quantity
+    , 0.0 AS qty_return
+  FROM gold_buymed_vn2.circa_online_order AS o
+  JOIN gold_buymed_vn2.circa_online_order_item AS oi ON o.order_id = oi.order_id
+  LEFT JOIN province_area_map AS m ON o.province_code = m.province_code
+  WHERE o.status = 'CANCELED'
+    AND STARTS_WITH(o.cancel_group, '2.')             -- 2. Hàng hóa / Tồn kho
+    AND o.created_date >= '2026-01-01'
+    AND oi.created_date >= '2026-01-01'
+  GROUP BY ALL
+)
+, order_all AS (
+  SELECT * FROM order_completed
+  UNION ALL
+  SELECT * FROM order_cancel_stock
+)
+SELECT
+    a.created_date
+  , a.order_code AS order_code_online
+  , a.pos_order_code AS order_code
+  , a.order_type                                     
+  , a.pos_code
+  , a.area                                            
+  , a.product_id
+  , a.unit
+  , a.unit_price_before_discount
+  , a.unit_price                                   
+  , a.quantity
+  , a.qty_return
+  , IF(a.order_type = 'COMPLETED' , (a.quantity - a.qty_return) * a.unit_price_before_discount, 0) AS gmv 
+FROM order_all AS a

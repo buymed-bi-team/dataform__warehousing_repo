@@ -1,0 +1,70 @@
+config {
+    type: "table",
+    description: `Circa OS purchase order item detail PIC: huyen.ngo; model_type: Table ;schedule: At minute 15 every hour`,
+    tags: ["custom_1h_past10_office"],
+    name: "circa_fact_po_inbound_lead_time",
+    columns: {
+
+    },
+
+    bigquery: {
+        partitionBy: "DATETIME_TRUNC(order_date, MONTH)"
+    }
+}
+
+WITH gr_item AS (
+    SELECT
+        gi.ref_id AS po_item_id
+        ,COALESCE(MIN(IF(gi.received_quantity > 0, g.created_at, NULL)), MIN(g.created_at)) AS start_gr
+        ,COALESCE(MAX(IF(gi.received_quantity > 0, g.completed_at, NULL)), MAX(g.completed_at)) AS finish_gr
+        ,COUNTIF(g.status <> 'COMPLETED') AS gr_open
+    FROM buymed_circa_v2.order_goods_receipt g
+    JOIN buymed_circa_v2.order_goods_receipt_item gi ON gi.goods_receipt_id = g.id
+    WHERE g.status <> 'CANCELED'
+      AND g.client_id = 1
+    GROUP BY ALL
+)
+, po_received AS (
+    SELECT
+        o.id AS po_id
+        ,DATETIME_ADD(COALESCE(MIN(t.created_at), MIN(IF(i.received_quantity > 0, i.created_at, NULL))), INTERVAL 7 HOUR) AS received_date
+    FROM buymed_circa_v2.order_purchase_order o
+    LEFT JOIN buymed_circa_v2.order_thuocsi_delivery_event_queue t ON JSON_VALUE(o.thuocsi_delivery_codes, '$[0]') = t.delivery_code AND t.status = 'DELIVERED'
+    LEFT JOIN buymed_circa_v2.order_purchase_order_item i ON i.purchase_order_id = o.id
+    WHERE o.client_id = 1
+      AND o.created_date >= '2026-11-01'
+    GROUP BY ALL
+)
+SELECT
+    o.code AS code
+    ,o.status AS status
+    ,p.code AS pos_code
+    ,DATE(DATETIME_ADD(COALESCE(op.created_at, o.created_at), INTERVAL 7 HOUR)) AS key_date
+    ,DATETIME_ADD(COALESCE(op.created_at, o.created_at), INTERVAL 7 HOUR) AS order_date
+    ,pr.received_date AS received_date
+    ,DATETIME_ADD(MIN(gr.start_gr), INTERVAL 7 HOUR) AS start_gr
+    ,DATETIME_ADD(MAX(gr.finish_gr), INTERVAL 7 HOUR) AS finish_gr
+    ,i.product_id AS product_id
+    ,i.unit AS unit
+    ,SUM(i.quantity) AS demand_quantity
+    ,SUM(i.received_quantity) AS received_quantity
+    ,COALESCE(i.cost_unit_price, i.unit_price) AS cost_unit_price
+    ,o.fulfillment_method AS fulfillment_method
+    ,CASE
+        WHEN SUM(i.received_quantity) > 0 THEN 'Received'
+        WHEN pr.received_date IS NULL THEN 'Not arrived yet'
+        WHEN MAX(gr.finish_gr) IS NULL AND SUM(gr.gr_open) > 0 THEN 'GR in progress'
+        ELSE 'OOS'
+     END AS receive_status
+FROM buymed_circa_v2.order_purchase_order o
+LEFT JOIN buymed_circa_v2.order_purchase_order op ON op.id = NULLIF(o.origin_po_id, '')
+LEFT JOIN po_received pr ON pr.po_id = o.id
+LEFT JOIN buymed_circa_v2.order_purchase_order_item i ON i.purchase_order_id = o.id
+LEFT JOIN gr_item gr ON gr.po_item_id = i.id
+LEFT JOIN gold_buymed_vn2.circa_pos_profile p ON p.id = o.pos_id
+WHERE o.status NOT IN ('SEPERATED', 'CANCELED')
+  AND p.id IS NOT NULL
+  AND o.client_id = 1
+  AND i.product_id IS NOT NULL
+  AND o.created_date >= '2026-11-01'
+GROUP BY ALL

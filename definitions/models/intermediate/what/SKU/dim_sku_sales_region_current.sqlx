@@ -14,7 +14,6 @@ config {
             ${source.ref}.dim_inventory_sku,
             ${source.ref}.dim_sku_item_vendors,
             ${source.platinum}.marketplace_prd_product_v2_sku_limit,
-            ${source.ref}.adhoc_pricing_agg_vendor_bill_price,
             ${source.ref}.dim_sku,
             ${source.platinum}.marketplace_prd_product_v2_product_category_in_charge,
             ${source.platinum}.marketplace_prd_product_v2_product_category_management,
@@ -22,7 +21,7 @@ config {
 
         `,
     //tags: ["gold_custom_20m", "custom_1h_past10_out_of_office", "PRODUCT_SKU_SR"],
-    tags: ["custom_1h_past10", "PRODUCT_SKU_SR"],
+    tags: ["custom_1h_past10_office", "PRODUCT_SKU_SR", "1h00", "20h30" ,"22h30"],
     columns: {
         sku_created_at                 : "The time ItemCode was created",
         sku_approved_at                : "The time ItemCode was approved",
@@ -118,10 +117,10 @@ SELECT
     s.type AS sku_type,
     s.retail_price_type,
     s.retail_price_value,
-    IF ( s.vat >= 0,
-      s.retail_price_value + (s.retail_price_value * s.vat * 0.01),
-      s.retail_price_value
-    ) AS retail_price_value_vat,
+    -- IF ( s.vat >= 0,
+    --   s.retail_price_value + (s.retail_price_value * s.vat * 0.01),
+    --   s.retail_price_value
+    -- ) AS retail_price_value_vat,
     s.dynamic_pricing_level,
     s.pricing_strategy,
     s.purchase_price,
@@ -173,7 +172,7 @@ SELECT
       , 999
     ) AS inventory_price,
     JSON_VALUE(s.extra_props, '$.demand_classification_code') as sku_demand_class,
-    fv_vendor_fc.commitment_leadtime as fv_vendor_leadtime,
+    COALESCE(fv_vendor_fc.commitment_leadtime, seller_fc.commitment_leadtime) as fv_vendor_leadtime,
 
     s.use_skus_price,
     IFNULL(SAFE_CAST(JSON_VALUE(s.extra_props, "$.auto_update_status") AS BOOLEAN), FALSE) AS auto_update_status,
@@ -203,14 +202,16 @@ FROM cte_full AS cte
         QUALIFY ROW_NUMBER() OVER(PARTITION BY item_code ORDER BY ingest_time DESC) = 1
     ) AS sl
         ON sl.item_code = s.item_code
-    LEFT JOIN ${ref('adhoc_pricing_agg_vendor_bill_price')} AS bill
-        ON bill.sku_code = cte.sku_code AND bill.sales_region_code = cte.sales_region_code
+    -- LEFT JOIN ${ref('adhoc_pricing_agg_vendor_bill_price')} AS bill
+    --     ON bill.sku_code = cte.sku_code AND bill.sales_region_code = cte.sales_region_code
     LEFT JOIN ${ref('dim_sku')} AS ds
         ON ds.sku_code = cte.sku_code
     LEFT JOIN ${ref('dim_supplier')} AS sup
         ON sup.supplier_code = s.seller_code
     LEFT JOIN ${ref('dim_supplier_fc')} AS fv_vendor_fc
         ON CONCAT(fv.vendor_code, "_", cte.fc_code) = fv_vendor_fc.supplier_fc_code
+    LEFT JOIN ${ref('dim_supplier_fc')} AS seller_fc
+        ON CONCAT(s.seller_code, "_", cte.fc_code) = seller_fc.supplier_fc_code
     LEFT JOIN ${ref('dim_product_sales_region')} AS psr 
         ON psr.product_id = s.product_id AND psr.fc_code = cte.fc_code
     LEFT JOIN ${ref('dim_vendor')} AS vd

@@ -1,0 +1,84 @@
+config {
+    type: "table",
+    description: 
+        `SKU Active by Sales Region;
+        PIC: nguyen.tran; 
+        `,
+    schema: "buymed_tech",
+    tags: ["TECH_DEV", '0h00'],
+
+}
+
+WITH
+    product_fc_month AS (
+        SELECT
+            oi.product_id
+            , oi.sku_code
+            , o.fc_code
+            , o.sales_region_code
+            , FORMAT_DATE('%Y-%m', o.created_at) AS month
+            , SUM(oi.sales_price * oi.demand_quantity) AS gmv
+            , COUNT(DISTINCT oi.customer_id) AS customer_count
+            , s.sub_sku_code AS item_code
+        FROM ${ref("gold_buymed_vn2", "fact_order_item")} AS oi
+            LEFT JOIN ${ref("gold_buymed_vn2", "fact_order")} AS o ON oi.order_id = o.order_id
+            LEFT JOIN ${ref("gold_buymed_vn2", "dim_sku_sales_region_current")} AS s ON oi.sku_key_sales_region_code = s.sku_key_sales_region_code
+            -- LEFT JOIN ${source.platinum}.marketplace_prd_product_v2_sku AS sku ON s.mg_id = sku.mg_id
+        WHERE 1=1
+            AND DATE(oi.created_at) BETWEEN DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 6 MONTH) AND DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 1 DAY)
+            AND DATE(o.created_at) BETWEEN DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 6 MONTH) AND DATE_SUB(DATE_TRUNC(CURRENT_DATE("+7"), MONTH), INTERVAL 1 DAY)
+            AND o.order_status <> 'CANCEL'
+            AND o.channel <> 'TENDER'
+            AND oi.sales_price > 1
+            AND (s.seller_code IN ('MEDX', 'MEDX_INT', 'BML_INT') OR s.seller_class = 'EXTERNAL')
+            -- AND sku.is_active
+        GROUP BY ALL
+        HAVING gmv > 0
+    ),
+
+    max_gmv AS (
+        SELECT
+            product_id
+            , sku_code
+            , item_code
+            , fc_code
+            , sales_region_code
+            , MAX(gmv) AS gmv
+            , MAX(customer_count) AS customer_count
+        FROM product_fc_month
+        GROUP BY ALL
+    ),
+
+    ranking AS (
+        SELECT
+            *
+            , RANK() OVER(PARTITION BY fc_code ORDER BY gmv DESC) AS gmv_rank
+            , RANK() OVER(PARTITION BY fc_code ORDER BY customer_count DESC) AS customer_rank
+            , gmv_rank * customer_rank AS point
+        FROM max_gmv
+    )
+
+SELECT
+    product_id
+    , sku_code
+    , item_code
+    , fc_code
+    , sales_region_code
+    , gmv
+    , customer_count
+    , gmv_rank
+    , customer_rank
+    , point
+    , ROW_NUMBER() OVER(PARTITION BY fc_code ORDER BY point, gmv_rank ) AS rank
+    , b.product_category_code AS cat_1_code
+    , b.product_category AS cat_1_name
+    , b.product_category_2_code AS cat_2_code
+    , b.product_category_2 AS cat_2_name
+    , b.product_category_3_code AS cat_3_code
+    , b.product_category_3 AS cat_3_name
+    , b.retail_category_code AS cat_4_code
+    , b.retail_category_name AS cat_4_name
+FROM ranking AS a
+    LEFT JOIN ${ref('gold_buymed_vn2', 'dim_product')} AS b USING(product_id)
+ORDER BY rank
+    

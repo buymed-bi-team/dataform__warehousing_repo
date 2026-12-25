@@ -2,7 +2,7 @@ config {
     type: "table",
     description: `PIC: huyen.ngo; model_type: Table ;schedule: At minute 15 past 2 hours`,
     name: "cos_dim_sku_status_thuocsi_by_region",
-    tags: ["custom_1h_past15"],
+    tags: ["custom_1h_past10_office"],
     columns: {/*"*/
         
     }
@@ -10,7 +10,7 @@ config {
 
 WITH base_data AS (
     SELECT DISTINCT product_id
-    FROM ${source.ref}.cos_dim_product
+    FROM ${source.ref}.circa_dim_master_product
 ),sku_aggregated AS (
     SELECT
         a.product_id

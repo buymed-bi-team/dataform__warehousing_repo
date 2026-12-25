@@ -1,0 +1,23 @@
+js {
+  const { generateCDCScript } = require("includes/platinum_render/circa_v2_helpers_dev");
+
+  const querySQL = generateCDCScript({
+    postgresDatabase: "order",
+    dataset:          "buymed_circa_v2_raw",
+    tableName:        "thuocsi_delivery_event_queue",
+    targetDataset:    "buymed_circa_v2",
+    targetTable:      "order_thuocsi_delivery_event_queue",
+    rawTable:         "order_thuocsi_delivery_event_queue",
+    primaryKey:       "id",
+    createdTime:      "created_at",
+    lookbackHours:    0,
+  });
+}
+
+config {
+  type: "operations",
+  schema: "buymed_circa_v2",
+  tags: ["buymed_circa_v2_order", "platinum_custom_30m"]
+}
+
+${querySQL}

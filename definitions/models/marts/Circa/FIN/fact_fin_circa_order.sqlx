@@ -4,9 +4,30 @@ config {
     bigquery: {
         partitionBy: "date_trunc(created_date,month)"
     },
-    tags: ["gold_custom_20m", "custom_1h_past10_out_of_office","23h30","5h30"]
+    tags: ["gold_custom_20m", "custom_1h_past10_out_of_office","23h30","0h30", "5h30"]
 }
-
+WITH raw_payment as (
+    select code, 
+    JSON_VALUE(pm) as payment_method
+    FROM buymed_circa_v2.order_order
+    LEFT JOIN UNNEST(JSON_EXTRACT_ARRAY(payment_methods)) pm
+),
+payment_data as (
+    select coalesce(p1.code, p2.code) as code,
+        coalesce(p1.payment_method, p2.payment_method) as payment_method,
+        if(p1.payment_method IS NULL, NULL, p2.payment_method) as secondary_pay_method
+    from 
+        (select code,
+            payment_method
+        from raw_payment
+        where payment_method = 'BUSINESS_WALLET') p1
+    full join 
+        (select code,
+            payment_method
+        from raw_payment
+        where payment_method <> 'BUSINESS_WALLET') p2
+    on p1.code = p2.code
+)
 SELECT 
     o.code AS order_code,
     o.id AS order_id,
@@ -16,7 +37,6 @@ SELECT
     o.client_id,
     o.status,
     o.channel,
-    if(client_id = 1 and affiliate_tag =  'AFFILIATE_FS', 'OFFLINE', o.type) as new_type,
     case 
         when o.channel = 'O2O' THEN oo.created_at 
         ELSE DATETIME(COALESCE(o.created_at, o.completed_at),  'Asia/Ho_Chi_Minh')
@@ -31,24 +51,18 @@ SELECT
     DATE(o.picking_at, 'Asia/Ho_Chi_Minh') AS picking_date,
     DATETIME(o.picking_at, 'Asia/Ho_Chi_Minh') AS picking_at,
     o.delivery_type,
-    COALESCE(oo.payment_method, 
-        o.payment_method) payment_method,
+    COALESCE(oo.payment_method,  p.payment_method) payment_method,
+    COALESCE(oo.payment_status, o.payment_status) payment_status,
     o.note,
     coalesce(concat('0', right(oo.customer_phone, 9)), 
         if(e.phone_number LIKE '%000000000%', o.code, concat('0', right(e.phone_number, 9))), 
         o.code) as customer_id,
     v.voucher_code,
-    coalesce(concat('0', right(oo.customer_phone, 9)), 
-        concat('0', right(e.phone_number, 9))) as phone_number,
-    coalesce(oo.customer_name,
-        e.name) as customer_name,
+    coalesce(concat('0', right(oo.customer_phone, 9)),  concat('0', right(e.phone_number, 9))) as phone_number,
+    coalesce(oo.customer_name, e.name) as customer_name,
     ee.email as employee_email,
     ee.name as employee_name,
-    case 
-        when os.rating is not null then 1 
-        else 0 
-        end as is_have_survey,
-    COALESCE(oo.wallet_paid_amount, 0) as business_amount,
+    COALESCE(oo.wallet_paid_amount, o.business_amount) as business_amount,
     COALESCE(oo.final_delivery_total_price - oo.wallet_paid_amount, 
             oo.total_price - oo.wallet_paid_amount,
             total_amount)  as total_amount,
@@ -62,40 +76,35 @@ SELECT
     loyalty_point_rewarded AS total_loyalty_point_rewarded,
     loyalty_point_usage AS total_loyalty_point_usage,
     COALESCE(oo.delivery_method_fee,delivery_amount) AS delivery_fee,
-    oo.delivery_tracking_number,
-    oo.original_delivery_fee,
-    oo.secondary_pay_method,
+    coalesce(oo.secondary_pay_method, p.secondary_pay_method) secondary_pay_method,
     oo.secondary_pay_amount,
-    oo.deliver_method,
-    oo.delivery_carrier_code,
-    oo.delivery_carrier,
     coalesce(oo.affiliate_tag, 'NON AFFILIATE') AS affiliate_tag,
+    oo.checkout_source,
+    oo.sales_platform,
     oo.affiliate_partner_code,
     oo.affiliate_pos_id,
     oo.province_name,
     oo.district_name,
     oo.ward_name
-FROM ${source.circa_os}.order_order o
-LEFT JOIN ${source.circa_os}.entity_customer e
+FROM lakehouse-prod-394907.buymed_circa_v2.order_order o
+LEFT JOIN lakehouse-prod-394907.buymed_circa_v2.entity_customer e
 on o.entity_id = e.id
-LEFT JOIN (select distinct id, email, name  from ${source.circa_os}.entity_entity) ee
-on o.created_by = ee.id
+LEFT JOIN (select distinct id, email, name  from lakehouse-prod-394907.buymed_circa_v2.entity_entity) ee
+on o.seller_id = ee.id
 LEFT JOIN (
   SELECT
     order_code,
     STRING_AGG(voucher_code,",") AS voucher_code,
     SUM(discount_amount) AS discount_amount
-  FROM
-    ${source.circa_os}.order_order_voucher
-  WHERE
-    is_valid = TRUE
+  FROM lakehouse-prod-394907.buymed_circa_v2.order_order_voucher
+  WHERE is_valid = TRUE
     AND discount_amount >0
-GROUP BY ALL) v
+    GROUP BY ALL) v
 ON o.code = v.order_code
 left join ${ref("fact_fin_circa_order_online")} oo
 on o.reference_order_in_platform = oo.order_code
-LEFT JOIN ${source.circa_os}.order_order_survey os
-  ON o.id = os.order_id
+left join payment_data p
+on o.code = p.code
 WHERE 1 = 1
   AND o.type IN ('ONLINE', 'OFFLINE')
   AND o.status not in ('CANCELED','PENDING')

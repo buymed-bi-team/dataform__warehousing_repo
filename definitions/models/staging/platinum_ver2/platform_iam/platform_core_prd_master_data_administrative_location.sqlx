@@ -1,0 +1,33 @@
+
+config {
+  type: "view",
+  schema: "platinum_buymed_vn",
+  name: "platform_core_prd_master_data_administrative_location",
+  description : `
+  PIC: long.nguyen
+  View only (silver, latest row per mg_id, no platinum join)
+  `,
+  tags:["platinum","platform_core_prd_master_data"]
+}
+
+WITH silver AS (
+  SELECT
+    `key`, `mg_id`, `created_time`, `last_updated_time`, `version_code`, `country_code`, `code`, `name`, `short_name`, `level`, `type`, `parent_code`, `path`, `province_code`, `province_name`, `is_support`, `hash_tag`, `status`, `synced_at`, `extra_props`, `action`, `ingest_time`,
+    CASE
+      WHEN created_time IS NOT NULL
+        THEN DATE(DATETIME(created_time, 'Asia/Ho_Chi_Minh'))
+      ELSE DATE('2099-01-01')
+    END created_date
+  FROM silver_buymed_vn.platform_core_prd_master_data_administrative_location
+  QUALIFY ROW_NUMBER() OVER (_window) = 1
+  WINDOW _window AS (
+    PARTITION BY mg_id
+    ORDER BY synced_at DESC,
+      IF(action='d',3, IF(action='u',2,1)) DESC,
+      last_updated_time DESC
+  )
+)
+
+SELECT s.*
+FROM silver s
+WHERE action <> "d"

@@ -7,7 +7,7 @@ config {
         Type: Table;
         Schedule Refresh: hourly
         `,
-    tags:[ "custom_1h_past10"],
+    tags:[ "custom_1h_past10_office"],
     bigquery: {
         partitionBy: "DATE(created_ts)",
         clusterBy: ["so_code", "reconcile_code", "session_status"]
@@ -28,6 +28,7 @@ select
     acc.fullname as employee_name,
     s.status as session_status,
     timestamp_add(s.created_time, interval 7 hour) as created_ts,
+    timestamp_add(o.created_time, interval 7 hour) as session_order_created_ts,
     timestamp_add(o.last_updated_time, interval 7 hour) as last_updated_ts,
     timestamp_add(o.delivered_time, interval 7 hour) as delivered_ts,
     o.status as session_order_status,
@@ -46,6 +47,19 @@ select
     END AS order_type,
     s.reconcile_type,
     e.fullname as session_created_by
+    , IF(JSON_VALUE(o.extra_props, "$.is_book_drop_off")= 'true', 'DROP OFF', 'PICK UP') AS pickup_type
+    , JSON_VALUE(o.extra_props, '$.num_package') AS num_package
+    , SAFE_CAST(JSON_VALUE(o.extra_props, "$.penalty_fee") AS INT64) AS penalty_fee
+    , sup.supplier_code AS customer_code
+    , sup.supplier_name AS customer_name
+    , s.total_amount
+    , s.total_received_amount
+    , s.total_amount - s.total_received_amount AS amount_to_be_reconciled
+    , SAFE_CAST(JSON_VALUE(s.extra_props, '$.penalty_fee') AS INT64) AS total_penalty_fee
+    , s.status
+    , s.reconciled_time + INTERVAL 7 HOUR AS reconciled_time
+    , s.reconciled_by
+    , em.fullname
 from (
 	select *
 	from ${source.platinum}.accounting_prd_core_reconcile_session_order
@@ -58,8 +72,10 @@ left join (
 ) as s on o.reconcile_code = s.code
 left join ${ref("dim_employee")} as acc on s.user_id = acc.branch_account_id
 LEFT JOIN ${ref("dim_employee")} AS e ON e.branch_account_id = s.created_by
+LEFT JOIN ${ref("dim_supplier")} AS sup ON JSON_VALUE(s.extra_props, '$.customer_code') = sup.supplier_code
+LEFT JOIN ${ref("dim_employee")} AS em ON em.branch_account_id = s.reconciled_by
 where 1=1
-    AND s.reconcile_type  IN ('HUB_COMP','RIDER_HUB')
+    AND s.reconcile_type  IN ('HUB_COMP','RIDER_HUB', 'LOGISTICS_CUS_COMP')
 --     AND s.code = 'REC/HUBTRUONGDINH/RQ1FEQ'
 -- s.status not in ('DONE', 'CANCEL')
 QUALIFY ROW_NUMBER() OVER(PARTITION BY reference_code, reconcile_code ORDER BY last_updated_ts DESC) = 1

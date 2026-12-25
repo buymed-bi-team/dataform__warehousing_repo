@@ -1,0 +1,29 @@
+
+config {
+  type: "view",
+  schema: "platinum_buymed_vn",
+  name: "circa_online_prd_social_poster_health_blog_posts",
+  description : `
+  PIC: long.nguyen
+  View only (silver, latest row per mg_id, no platinum join)
+  `,
+  tags:["platinum","circa_online_prd_social_poster"]
+}
+
+WITH silver AS (
+  SELECT
+    `key`, `mg_id`, `slug`, `title`, `excerpt`, `audience`, `audience_emoji`, `read_time`, `color`, `bg_color`, `cover_image`, `tags`, `key_topics`, `seo_keywords`, `status`, `tier`, `category`, `store_slug`, `start_date`, `location`, `registration_url`, `faq`, `product_cta`, `meta_title`, `meta_description`, `created_at`, `updated_at`, `published_at`, `audience_segments`, `linked_products`, `questions`, `related_posts`, `schedule`, `sections`, `sub_topics`, `summary`, `tips`, `top_products`, `warnings`, `intro`, `synced_at`, `extra_props`, `action`, `ingest_time`,
+    DATE(DATETIME(silver_buymed_vn.MONGOID_TIMESTAMP(mg_id), 'Asia/Ho_Chi_Minh'))
+      AS created_date
+  FROM silver_buymed_vn.circa_online_prd_social_poster_health_blog_posts
+  QUALIFY ROW_NUMBER() OVER (_window) = 1
+  WINDOW _window AS (
+    PARTITION BY mg_id
+    ORDER BY synced_at DESC,
+      IF(action='d',3, IF(action='u',2,1)) DESC
+  )
+)
+
+SELECT s.*
+FROM silver s
+WHERE action <> "d"

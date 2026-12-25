@@ -11,9 +11,9 @@ config {
 
 WITH t AS (
 SELECT DISTINCT
-     customer_v2.name AS customer_name
-    ,customer_v2.phone_number
-    ,customer_v2.id
+     c.name AS customer_name
+    ,c.phone_number
+    ,c.id
     ,status
     ,DATETIME_ADD(created_at, INTERVAL 7 HOUR) AS created_at
     ,DATE(DATETIME_ADD(created_at, INTERVAL 7 HOUR)) AS created_date
@@ -38,8 +38,12 @@ SELECT DISTINCT
      ,ARRAY_REVERSE(REGEXP_EXTRACT_ALL(phone_number, r'[0-9]{6,11}'))[SAFE_OFFSET(0)] AS phone_number_cleaned
      ,phone_last_3_digits
      ,phone_last_4_digits
-FROM buymed_circa_v2.entity_customer AS customer_v2
---WHERE source not in ('FS Test', 'Cửa hàng Tech Test 1', 'Cửa hàng Tech Test 2')
+     ,UPPER(TRIM(JSON_VALUE(c.tags, '$[0]')))                        AS tag
+     ,SAFE_CAST(SUBSTR(CAST(c.date_of_birth AS STRING), 1, 10) AS DATE) AS dob
+    , DATE_DIFF(CURRENT_DATE('Asia/Ho_Chi_Minh'), dob, YEAR)
+        - IF(FORMAT_DATE('%m%d', CURRENT_DATE('Asia/Ho_Chi_Minh')) < FORMAT_DATE('%m%d', dob), 1, 0)  AS age
+FROM buymed_circa_v2.entity_customer AS c
+
 )
 SELECT * EXCEPT(phone_number_cleaned)
        ,CASE
