@@ -286,7 +286,7 @@ final AS (
 
 SELECT 
     oi.* EXCEPT(created_at, created_date)
-    , o.created_at
+    , TIMESTAMP(o.created_at) AS created_at
     , DATE(o.created_at) AS created_date
     , CONCAT(product_id, "_", seller_code) AS sku_key
     , o.shipping_province_code AS province_code
