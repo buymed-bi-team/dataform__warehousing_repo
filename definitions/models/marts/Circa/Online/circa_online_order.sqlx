@@ -100,7 +100,7 @@ SELECT TIMESTAMP_ADD(CURRENT_TIMESTAMP(), INTERVAL 7 HOUR)                      
       , JSON_VALUE(o.extra_props, '$.platform_discount')                                AS platform_discount
       , JSON_VALUE(o.extra_props, '$.sales_channel')                                    AS sales_channel 
       , JSON_VALUE(o.extra_props, '$.fulfillment_type')                                AS fulfillment_type
-  
+      , JSON_VALUE(o.extra_props, '$.subscription_code')                                AS subscription_code
 FROM ${source.platinum}.circa_online_prd_order_order o 
 LEFT JOIN (
     SELECT DISTINCT code, reference_order_in_platform, pos_id
@@ -128,6 +128,7 @@ SELECT DISTINCT o.*
        ,s.deliver_status
        ,s.delivery_carrier
        ,STRING_AGG (v.voucher_code, ', ') AS voucher_code 
+       ,CASE WHEN subscription_code IS NOT NULL THEN TRUE ELSE FALSE END AS is_subscription
 FROM online_order o
 LEFT JOIN ${source.ref}.cos_voucher_info v ON o.assigned_order_codes = v.order_code_used
 LEFT JOIN (SELECT * FROM ${source.platinum}.circa_online_prd_order_sale_order
