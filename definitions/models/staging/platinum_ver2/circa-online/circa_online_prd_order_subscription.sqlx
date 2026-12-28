@@ -1,0 +1,33 @@
+
+config {
+  type: "view",
+  schema: "platinum_buymed_vn",
+  name: "circa_online_prd_order_subscription",
+  description : `
+  PIC: long.nguyen
+  View only (silver, latest row per mg_id, no platinum join)
+  `,
+  tags:["platinum","circa_online_prd_order"]
+}
+
+WITH silver AS (
+  SELECT
+    `key`, `mg_id`, `subscription_code`, `receiver_name`, `full_address`, `address`, `province_code`, `voucher_mode`, `next_delivery_date`, `created_time`, `member_name`, `items`, `district_code`, `payment_method`, `preferred_delivery_day`, `status`, `care_group_id`, `subscription_id`, `customer_phone`, `customer_name`, `frequency`, `last_updated_time`, `care_group_member_id`, `receiver_phone`, `ward_code`, `account_id`, `failure_count`, `last_admin_action_by`, `last_admin_action_time`, `last_admin_action_type`, `last_failure_reason`, `last_skipped_items`, `pending_order_code`, `last_order_date`, `order_codes`, `synced_at`, `extra_props`, `action`, `ingest_time`,
+    CASE
+      WHEN created_time IS NOT NULL
+        THEN DATE(DATETIME(created_time, 'Asia/Ho_Chi_Minh'))
+      ELSE DATE('2099-01-01')
+    END created_date
+  FROM silver_buymed_vn.circa_online_prd_order_subscription
+  QUALIFY ROW_NUMBER() OVER (_window) = 1
+  WINDOW _window AS (
+    PARTITION BY mg_id
+    ORDER BY synced_at DESC,
+      IF(action='d',3, IF(action='u',2,1)) DESC,
+      last_updated_time DESC
+  )
+)
+
+SELECT s.*
+FROM silver s
+WHERE action <> "d"
