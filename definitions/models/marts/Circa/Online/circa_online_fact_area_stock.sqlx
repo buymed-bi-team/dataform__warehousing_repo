@@ -45,11 +45,6 @@ FROM platinum_buymed_vn.circa_online_prd_product_sell_area
   LEFT JOIN platinum_buymed_vn.circa_online_prd_consumer_store_v2 s ON p.code = s.pos_code
   WHERE s.status = 'ACTIVE'
        AND i.location_type IN ('SALES'  , 'INBOUND') 
-  -- WHERE p.code IN (
-  --            SELECT DISTINCT pos_code FROM platinum_buymed_vn.circa_online_prd_consumer_store_v2
-  --            WHERE status = 'ACTIVE'
-  --                 --  AND is_central_hub = true
-  --                  )
   GROUP BY ALL
  
 )

@@ -3,7 +3,7 @@ config {
   schema: "gold_buymed_vn2",
   name: "circa_online_fact_product_avail",
   description: "PIC: huyen.ngo; model_type: Table; schedule: At minute 10 every 2 hours. Mỗi dòng 1 product_id x 1 area (HA_NOI, HO_CHI_MINH, DA_NANG): trạng thái available trên Thuocsi, trạng thái trên web Circa và tồn Circa",
-  tags: ["custom_2h_past10"]
+  tags: ["custom_2h_past15"]
 }
 
 WITH sell_area AS (
@@ -43,6 +43,8 @@ WITH sell_area AS (
 , circa_status AS (
   SELECT DISTINCT p.product_id AS product_id
          , p.status AS circa_status
+         , IFNULL(BOOL(extra_props.is_manual_activation), FALSE) AS is_manual_activation
+         , STRING(extra_props.status_reason) AS status_reason
   FROM platinum_buymed_vn.circa_online_prd_product_product_filter AS p
   WHERE p.product_id IN (SELECT m.product_id FROM buymed_circa_v2.product_master_product AS m)
 )
@@ -97,6 +99,8 @@ SELECT p.product_id AS product_id
        , a.circa_status AS circa_status                            
        , t.product_status AS thuocsi_status                         -- trạng thái sản phẩm trên Thuocsi (ACTIVE, INVALID, DISCONTINUED...)
        , c.ton_circa AS ton_circa
+       , a.is_manual_activation
+       , a.status_reason
        , CASE
              WHEN d.check_unit_price_set IN ('set full', 'contain unit not set') THEN 'SET'   
              ELSE 'NOT_SET'                                                                  

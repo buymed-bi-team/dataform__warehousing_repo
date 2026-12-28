@@ -73,6 +73,7 @@ WITH  t AS (
                 ELSE false END AS is_thuocsi_product
           ,p.barcode
           ,tp.brand_type
+          ,tp.product_status
     FROM buymed_circa_v2.product_master_product p
     LEFT JOIN ( SELECT DISTINCT code, name, short_name FROM buymed_circa_v2.product_manufacturer WHERE client_id = 1) m ON p.manufacturer_code = m.code
     LEFT JOIN t ON p.product_id = t.product_id
@@ -219,6 +220,8 @@ SELECT pd.*
        , po.daily_limit_unit
        , po.order_limit_quantity
        , po.order_limit_unit
+       , po.is_manual_activation
+       , po.status_reason
        
 FROM cte_product pd
 LEFT JOIN inventory i ON pd.product_id = i.product_id
