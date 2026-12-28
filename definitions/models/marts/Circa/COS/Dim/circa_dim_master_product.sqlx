@@ -220,7 +220,7 @@ SELECT pd.*
        , po.daily_limit_unit
        , po.order_limit_quantity
        , po.order_limit_unit
-       , po.is_manual_activation
+       , IFNULL(po.is_manual_activation, FALSE) AS is_manual_activation
        , po.status_reason
        
 FROM cte_product pd
