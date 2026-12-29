@@ -181,6 +181,7 @@ WHERE o.id = 'e9a5a24c-8b54-41a3-9b21-2ad63149eb3d'
           ,a.convert_unit AS base_unit
     FROM gold_buymed_vn2.circa_dim_retail_unit AS a
     WHERE a.is_base_unit = true 
+          AND  status = 'ACTIVE'
     QUALIFY ROW_NUMBER() OVER(PARTITION BY product_id ORDER BY updated_at DESC) = 1
 )
 , tags AS (
