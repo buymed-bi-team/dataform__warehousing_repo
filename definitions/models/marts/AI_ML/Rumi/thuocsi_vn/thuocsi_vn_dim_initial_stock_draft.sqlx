@@ -8,7 +8,7 @@ config {
 SELECT
     s.product_id
     , a.sku AS sku_code
-    , CONCAT(s.product_id, "_", a.seller_code, "_", warehouse_code) AS sku_key
+    , CONCAT(s.sku_key, "_", warehouse_code) AS sku_key
     , a.avg_demand
     , COALESCE(JSON_VALUE(extra_props,'$.formula_method'), 'AVG_DEMAND') AS formula_method
     , CASE
