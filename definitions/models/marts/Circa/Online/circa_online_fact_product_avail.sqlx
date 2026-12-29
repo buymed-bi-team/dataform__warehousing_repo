@@ -88,7 +88,7 @@ WITH sell_area AS (
   JOIN platinum_buymed_vn.circa_online_prd_consumer_store_v2 AS c ON p.code = c.pos_code
   WHERE c.status = 'ACTIVE'
         AND c.is_central_hub = TRUE
-        AND p.type = 'CIRCA'                                  -- chỉ hub do Circa sở hữu, bỏ nhượng quyền (FS)
+        --AND p.type = 'CIRCA'                                  -- chỉ hub do Circa sở hữu, bỏ nhượng quyền (FS)
 )
 , hub_count AS (
   SELECT h.area AS area
@@ -104,7 +104,7 @@ WITH sell_area AS (
   FROM gold_buymed_vn2.cos_fact_inventory AS i
   JOIN hub_area AS h ON i.pos_id = h.pos_id
   LEFT JOIN gold_buymed_vn2.circa_dim_master_product AS td ON i.product_id = td.product_id
-  WHERE i.location_type = 'SALES'
+  WHERE i.location_type IN ('SALES'  , 'INBOUND')
   GROUP BY ALL
 )
 , hub_stock AS (
