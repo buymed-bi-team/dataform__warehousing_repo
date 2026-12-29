@@ -28,17 +28,18 @@ WITH sell_area AS (
   SELECT a.product_id AS product_id
          , f.area AS area
          , CASE
-               WHEN COUNTIF(a.is_active = TRUE AND a.status IN ('NORMAL', 'LIMIT')) > 0 THEN 'AVAILABLE'    -- còn ít nhất 1 SKU đang bán
-               WHEN COUNTIF(a.is_active = TRUE AND a.status = 'OUT_OF_STOCK') > 0 THEN 'UNAVAILABLE'        -- còn kinh doanh nhưng hết stock
-               ELSE 'SUSPENDED'                                                                             -- mọi SKU đều SUSPENDED hoặc is_active = false: ngừng bán
+               WHEN COUNTIF(a.sku_system_active = TRUE AND a.sku_system_status IN ('NORMAL', 'LIMIT')) > 0 THEN 'AVAILABLE'    -- còn ít nhất 1 SKU đang bán
+               WHEN COUNTIF(a.sku_system_active = TRUE AND a.sku_system_status = 'OUT_OF_STOCK') > 0 THEN 'UNAVAILABLE'        -- còn kinh doanh nhưng hết stock
+               ELSE 'SUSPENDED'                                                                                                -- mọi SKU đều SUSPENDED hoặc is_active = false: ngừng bán
             END AS product_afs
-  FROM platinum_buymed_vn.marketplace_prd_product_v2_sku AS a
-  JOIN gold_buymed_vn2.dim_product_sku_pricing AS b ON a.item_code = b.item_code
-  JOIN fc_area AS f ON b.fc_code = f.fc_code              
+         , SUM(IF(a.sku_system_active = TRUE AND a.sku_system_status IN ('NORMAL', 'LIMIT'), COALESCE(a.available_qty, 0), 0)) AS ton_thuocsi     
+  FROM gold_buymed_vn2.dim_sku_sales_region_current AS a
+  JOIN gold_buymed_vn2.dim_product_sku_pricing AS b ON a.sub_sku_code = b.item_code AND a.fc_code = b.fc_code     
+  JOIN fc_area AS f ON a.fc_code = f.fc_code
   WHERE (a.seller_code IN ('MEDX', 'BML_INT', 'CIRCA_INT') OR a.seller_class = 'EXTERNAL')
-        AND b.fc_code IN ('HN', 'BD')
-        AND b.product_type != 'COMBO'                         
-        AND a.status != 'GIFT'
+        AND a.fc_code IN ('HN', 'BD')
+        AND b.product_type != 'COMBO'
+        AND a.sku_system_status != 'GIFT'
   GROUP BY ALL
 )
 , circa_status AS (
@@ -110,6 +111,7 @@ WITH sell_area AS (
          , p.area AS area
          , i.pos_id AS pos_id
          , SAFE_DIVIDE(SUM(i.available_qty), COALESCE(MAX(u.unit_value), MAX(td.ts_convert_rate), 1)) AS ton_pos      -- theo đơn vị mặc định trên web, chưa có thì dùng đơn vị Thuocsi
+         , COALESCE(MAX(u.unit_value), MAX(td.ts_convert_rate), 1) AS unit_rate                                      -- số đơn vị nhỏ nhất trong 1 đơn vị của ton_pos
   FROM gold_buymed_vn2.cos_fact_inventory AS i
   JOIN pos_area AS p ON i.pos_id = p.pos_id
   LEFT JOIN gold_buymed_vn2.circa_dim_master_product AS td ON i.product_id = td.product_id
@@ -121,7 +123,8 @@ WITH sell_area AS (
 , circa_stock_web AS (
   SELECT s.product_id AS product_id
          , s.area AS area
-         , SUM(FLOOR(s.ton_pos)) AS ton_circa_web                                -- mọi cửa hàng đang hoạt động, làm tròn xuống ở từng cửa hàng rồi mới cộng
+         , SUM(FLOOR(s.ton_pos)) AS ton_circa_web                               
+         , SUM(FLOOR(s.ton_pos) * s.unit_rate) AS ton_circa_base                
   FROM pos_stock AS s
   GROUP BY ALL
 )
@@ -134,6 +137,40 @@ WITH sell_area AS (
   WHERE s.ton_pos >= 1
   GROUP BY ALL
 )
+, combo_component AS (
+  SELECT s.product_id AS product_id
+         , s.sub_product_id AS sub_product_id
+         , MAX(s.quantity * n.convert_rate) AS need_qty                          
+  FROM buymed_circa_v2.product_sub_product AS s
+  JOIN buymed_circa_v2.product_master_product AS m ON s.product_id = m.product_id
+  LEFT JOIN buymed_circa_v2.product_retail_unit AS n ON s.unit_id = n.id
+  WHERE m.type = 'COMBO'
+         AND s.client_id = 1
+  GROUP BY ALL
+)
+, component_stock AS (
+  SELECT c.product_id AS product_id
+         , c.sub_product_id AS sub_product_id
+         , r.area AS area
+         , c.need_qty AS need_qty
+         , COALESCE(w.ton_circa_base, 0) AS ton_circa_base
+         , COALESCE(t.ton_thuocsi, 0) * COALESCE(m.ts_convert_rate, 1) AS ton_thuocsi_base      -- quy ra đơn vị nhỏ nhất
+         , COALESCE(h.hub_in_stock, 0) AS hub_in_stock
+  FROM combo_component AS c
+  CROSS JOIN area_list AS r
+  LEFT JOIN circa_stock_web AS w ON c.sub_product_id = w.product_id AND r.area = w.area
+  LEFT JOIN hub_stock AS h ON c.sub_product_id = h.product_id AND r.area = h.area
+  LEFT JOIN thuocsi_stock AS t ON c.sub_product_id = t.product_id AND r.area = t.area
+  LEFT JOIN gold_buymed_vn2.circa_dim_master_product AS m ON c.sub_product_id = m.product_id
+)
+, combo_stock AS (
+  SELECT s.product_id AS product_id
+         , s.area AS area
+         , MIN(COALESCE(FLOOR(SAFE_DIVIDE(s.ton_circa_base + s.ton_thuocsi_base, s.need_qty)), 0)) AS ton_combo        
+         , MIN(s.hub_in_stock) AS hub_in_stock                                                                         
+  FROM component_stock AS s
+  GROUP BY ALL
+)
 , circa_price AS (
   SELECT c.product_id AS product_id
          , MAX(c.check_unit_price_set) AS check_unit_price_set
@@ -143,6 +180,8 @@ WITH sell_area AS (
 , product_list AS (
   SELECT s.product_id AS product_id                           -- toàn bộ danh mục Circa
   FROM circa_status AS s
+  LEFT JOIN buymed_circa_v2.product_master_product AS m ON s.product_id = m.product_id
+  WHERE NOT (COALESCE(m.type, '') = 'COMBO' AND COALESCE(s.circa_status, '') = 'INACTIVE')
   UNION DISTINCT
   SELECT t.product_id AS product_id                           -- cộng thêm sản phẩm Thuocsi đang available nhưng không có trên Circa
   FROM thuocsi_stock AS t
@@ -150,10 +189,13 @@ WITH sell_area AS (
 )
 , final AS (
   SELECT p.product_id AS product_id
-         , COALESCE(b.product_afs, 'UNAVAILABLE') AS thuocsi_stock    
+         , CASE
+               WHEN k.ton_combo > 0 THEN 'AVAILABLE'
+               ELSE COALESCE(b.product_afs, 'UNAVAILABLE')
+            END AS thuocsi_stock
          , a.circa_status AS circa_status                            
          , t.product_status AS thuocsi_status                         -- trạng thái sản phẩm trên Thuocsi (ACTIVE, INVALID, DISCONTINUED...)
-         , c.ton_circa AS ton_circa
+         , COALESCE(k.ton_combo, c.ton_circa) AS ton_circa
          , a.is_manual_activation
          , a.status_reason
          , CASE
@@ -162,14 +204,22 @@ WITH sell_area AS (
             END AS price_set_status
          , r.area AS area                                             
          , CASE
+               WHEN k.product_id IS NOT NULL AND k.ton_combo < 1 THEN 'N'              -- combo thiếu ít nhất 1 product
+               WHEN k.product_id IS NOT NULL AND k.hub_in_stock = n.total_hub THEN 'L' -- combo: mọi  product còn hàng ở mọi hub
+               WHEN k.product_id IS NOT NULL THEN 'W'
                WHEN h.hub_in_stock = n.total_hub THEN 'L'                              -- mọi hub trong area đều còn hàng
-               WHEN w.ton_circa_web > 0 OR b.product_afs = 'AVAILABLE' THEN 'W'        -- còn hàng ở Circa (mọi cửa hàng) hoặc Thuocsi
+               WHEN w.ton_circa_web > 0 OR b.ton_thuocsi > 0 THEN 'W'                  -- còn tồn ở Circa (mọi cửa hàng) hoặc Thuocsi
                ELSE 'N'                                                                -- hết hàng ở area
             END AS stock_state
-          , h.hub_in_stock
+          , IF(k.product_id IS NOT NULL, NULLIF(k.hub_in_stock, 0), h.hub_in_stock) AS hub_in_stock
           , n.total_hub
-          , COALESCE(w.ton_circa_web, 0) AS ton_circa_web                                -- tổng tồn mọi cửa hàng, theo đơn vị ở cột web_unit
-          , IF(u.unit_value IS NOT NULL, u.unit_name, m.ts_unit) AS web_unit             -- đơn vị mặc định trên web, chưa có thì dùng đơn vị Thuocsi
+          , COALESCE(k.ton_combo, w.ton_circa_web, 0) AS ton_circa_web                   
+          , CASE
+               WHEN k.product_id IS NOT NULL THEN 'combo'
+               WHEN u.unit_value IS NOT NULL THEN u.unit_name
+               ELSE m.ts_unit
+            END AS web_unit                                                               
+          , COALESCE(k.ton_combo, b.ton_thuocsi, 0) AS ton_thuocsi                       
   FROM product_list AS p
   CROSS JOIN area_list AS r
   LEFT JOIN circa_status AS a ON p.product_id = a.product_id
@@ -178,6 +228,7 @@ WITH sell_area AS (
   LEFT JOIN circa_stock_web AS w ON p.product_id = w.product_id AND r.area = w.area
   LEFT JOIN hub_count AS n ON r.area = n.area
   LEFT JOIN hub_stock AS h ON p.product_id = h.product_id AND r.area = h.area
+  LEFT JOIN combo_stock AS k ON p.product_id = k.product_id AND r.area = k.area
   LEFT JOIN circa_price AS d ON p.product_id = d.product_id
   LEFT JOIN default_unit AS u ON p.product_id = u.product_id
   LEFT JOIN gold_buymed_vn2.circa_dim_master_product AS m ON p.product_id = m.product_id
