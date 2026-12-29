@@ -159,9 +159,10 @@ WITH sell_area AS (
 )
 
 SELECT f.*
-       , CASE
+      , CASE
              WHEN f.stock_state = 'L' THEN '30 phút'
-             WHEN f.stock_state = 'W' AND f.area = 'DA_NANG' THEN '3-4 ngày'         
-             WHEN f.stock_state = 'W' THEN '24 giờ'                                  
-          END AS delivery_tag                                                       
+             WHEN f.stock_state = 'W' AND f.area = 'DA_NANG' THEN '3-4 ngày'
+             WHEN f.stock_state = 'W' THEN '24 giờ'
+             ELSE 'Không có tag'
+          END AS delivery_tag                                                      
 FROM final AS f
