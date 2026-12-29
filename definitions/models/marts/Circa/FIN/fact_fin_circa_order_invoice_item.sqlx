@@ -8,24 +8,11 @@ config {
 }
 
 SELECT
-  date(datetime_add(ip.created_at, interval 7 hour)) as created_date,
-  date(datetime_add(ip.updated_at, interval 7 hour)) as updated_date,
-  date(datetime_add(ip.completed_at, interval 7 hour)) as completed_date,
-  ip.updated_at,
-	ip.no AS invoice_number,
-	ip.status AS invoice_status,
-	ip.pos_id,
-	ip.client_id,
-	CONCAT(ip.pos_id,"-",ip.client_id) AS pos_key,
-	ip.cancel_reason,
-	REPLACE(ip.pdf_url,'storage.googleapis.com', 'cdn-gcs.thuocsi.vn') AS pdf_url,
-	ip.pattern,
-	ip.serial,
-	ip.buyer,
-	ip.circa_fkey,
-	COALESCE(ip.order_code,	ipi.order_code) AS order_code,
+	ip.created_date,
+	ip.invoice_number,
+	ipi.order_code,
 	ipi.product_id,
-	CONCAT(ipi.product_id,"-",ip.client_id) AS product_key,
+	ipi.product_id,
 	ipi.prod_name AS product_name,
 	ipi.prod_unit AS uom,
 	ipi.lot,
@@ -36,8 +23,7 @@ SELECT
 	ipi.vat_rate AS vat_percent,
 	CASE WHEN ipi.product_id = 0 then ipi.vat_amount*(-1) ELSE ipi.vat_amount END AS vat_amount,
 	CASE WHEN ipi.product_id = 0 then ipi.amount*(-1) ELSE ipi.amount END AS total_amount
-FROM ${source.circa_os}.invoice_invoice_process ip
+FROM ${ref("fact_fin_circa_order_invoice")} ip
 LEFT JOIN ${source.circa_os}.invoice_invoice_process_item ipi
   ON ip.id = ipi.invoice_process_id
 WHERE 1=1
--- and COALESCE(ip.order_code,	ipi.order_code) = 'DHC00740834

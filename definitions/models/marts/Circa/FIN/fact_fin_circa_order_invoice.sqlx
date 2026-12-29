@@ -1,0 +1,38 @@
+config {
+    type: "table",
+    description: `PIC: Ha.Lekim`,
+    bigquery: {
+        partitionBy: "created_date"
+    },
+    tags: ["custom_1h_past10_office"]
+}
+
+	SELECT
+		o.id,
+		date(datetime_add(o.created_at, interval 7 hour)) as created_date,
+		date(datetime_add(o.updated_at, interval 7 hour)) as updated_date,
+		date(datetime_add(o.completed_at, interval 7 hour)) as completed_date,
+		o.`no`,
+		concat(if(o.`no` = '', o.order_code, o.`no`),
+          '-',  extract(year from datetime_add(o.created_at, interval 7 hour)), 
+          '-', extract(year from datetime_add(o.completed_at, interval 7 hour)), 
+          '-', o.client_id)   as invoice_number,
+		o.status AS invoice_status,
+		o.pos_id,
+		o.client_id,
+		o.cancel_reason,
+		REPLACE(o.pdf_url,'storage.googleapis.com', 'cdn-gcs.thuocsi.vn') AS pdf_url,
+		o.pattern,
+		o.serial,
+		o.buyer,
+		o.circa_fkey,
+		o.amount,
+		string_agg(a.no, "-") as adjust_invoice_number,
+		sum(a.amount) as adjust_amount,
+		string_agg(r.no,"-") as replace_invoice_number,
+		sum(r.amount) as replace_amount,
+	FROM ${source.circa_os}.invoice_invoice_process o 
+	LEFT JOIN (SELECT * FROM ${source.circa_os}.invoice_invoice_process WHERE main_type = 'ADJUST') a on o.id = a.origin_invoice_id
+	LEFT JOIN (SELECT * FROM ${source.circa_os}.invoice_invoice_process WHERE main_type = 'REPLACE') r on o.id = r.origin_invoice_id
+	WHERE o.main_type = 'ORIGIN'
+	GROUP BY ALL
