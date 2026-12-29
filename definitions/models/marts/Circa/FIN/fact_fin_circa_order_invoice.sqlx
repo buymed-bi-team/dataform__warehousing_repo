@@ -18,6 +18,7 @@ config {
           '-', extract(year from datetime_add(o.completed_at, interval 7 hour)), 
           '-', o.client_id)   as invoice_number,
 		o.status AS invoice_status,
+		o.order_code,
 		o.pos_id,
 		o.client_id,
 		o.cancel_reason,
@@ -34,5 +35,5 @@ config {
 	FROM ${source.circa_os}.invoice_invoice_process o 
 	LEFT JOIN (SELECT * FROM ${source.circa_os}.invoice_invoice_process WHERE main_type = 'ADJUST') a on o.id = a.origin_invoice_id
 	LEFT JOIN (SELECT * FROM ${source.circa_os}.invoice_invoice_process WHERE main_type = 'REPLACE') r on o.id = r.origin_invoice_id
-	WHERE o.main_type = 'ORIGIN'
+	WHERE o.main_type = 'ORIGIN' and IFNULL(o.`no`,"") IS NOT NULL
 	GROUP BY ALL
