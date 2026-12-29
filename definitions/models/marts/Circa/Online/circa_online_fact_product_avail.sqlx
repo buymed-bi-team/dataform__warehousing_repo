@@ -35,7 +35,7 @@ WITH sell_area AS (
   FROM platinum_buymed_vn.marketplace_prd_product_v2_sku AS a
   JOIN gold_buymed_vn2.dim_product_sku_pricing AS b ON a.item_code = b.item_code
   JOIN fc_area AS f ON b.fc_code = f.fc_code              
-  WHERE (a.seller_code IN ('MEDX', 'BML_INT') OR a.seller_class = 'EXTERNAL')
+  WHERE (a.seller_code IN ('MEDX', 'BML_INT', 'CIRCA_INT') OR a.seller_class = 'EXTERNAL')
         AND b.fc_code IN ('HN', 'BD')
         AND b.product_type != 'COMBO'                         
         AND a.status != 'GIFT'
@@ -100,29 +100,38 @@ WITH sell_area AS (
 , default_unit AS (
   SELECT o.product_id AS product_id
          , NULLIF(MAX(SAFE_CAST(o.unit_value AS FLOAT64)), 0) AS unit_value      -- đơn vị mặc định trên web
+         , ARRAY_AGG(o.unit_name IGNORE NULLS ORDER BY SAFE_CAST(o.unit_value AS FLOAT64) DESC LIMIT 1)[SAFE_OFFSET(0)] AS unit_name
   FROM gold_buymed_vn2.dim_product_price_online AS o
   WHERE o.is_default = 'true'
   GROUP BY ALL
 )
-, hub_pos_stock AS (
+, pos_stock AS (
   SELECT i.product_id AS product_id
-         , h.area AS area
-         , h.pos_id AS pos_id
-         , SAFE_DIVIDE(SUM(i.available_qty), COALESCE(MAX(u.unit_value), MAX(td.ts_convert_rate), 1)) AS ton_hub      -- theo đơn vị mặc định trên web, chưa có thì dùng đơn vị Thuocsi
+         , p.area AS area
+         , i.pos_id AS pos_id
+         , SAFE_DIVIDE(SUM(i.available_qty), COALESCE(MAX(u.unit_value), MAX(td.ts_convert_rate), 1)) AS ton_pos      -- theo đơn vị mặc định trên web, chưa có thì dùng đơn vị Thuocsi
   FROM gold_buymed_vn2.cos_fact_inventory AS i
-  JOIN hub_area AS h ON i.pos_id = h.pos_id
+  JOIN pos_area AS p ON i.pos_id = p.pos_id
   LEFT JOIN gold_buymed_vn2.circa_dim_master_product AS td ON i.product_id = td.product_id
   LEFT JOIN default_unit AS u ON i.product_id = u.product_id
   WHERE i.location_type IN ('SALES'  , 'INBOUND')
-         AND seller_code NOT IN ('CIRCA_MKP', 'MARKETING')
+         AND i.seller_code NOT IN ('CIRCA_MKP', 'MARKETING')
+  GROUP BY ALL
+)
+, circa_stock_web AS (
+  SELECT s.product_id AS product_id
+         , s.area AS area
+         , SUM(FLOOR(s.ton_pos)) AS ton_circa_web                                -- mọi cửa hàng đang hoạt động, làm tròn xuống ở từng cửa hàng rồi mới cộng
+  FROM pos_stock AS s
   GROUP BY ALL
 )
 , hub_stock AS (
   SELECT s.product_id AS product_id
          , s.area AS area
-         , COUNT(DISTINCT s.pos_id) AS hub_in_stock
-  FROM hub_pos_stock AS s
-  WHERE s.ton_hub >= 1
+         , COUNT(DISTINCT s.pos_id) AS hub_in_stock                              -- chỉ dùng để xét tag 30 phút
+  FROM pos_stock AS s
+  JOIN hub_area AS h ON s.pos_id = h.pos_id AND s.area = h.area
+  WHERE s.ton_pos >= 1
   GROUP BY ALL
 )
 , circa_price AS (
@@ -154,19 +163,24 @@ WITH sell_area AS (
          , r.area AS area                                             
          , CASE
                WHEN h.hub_in_stock = n.total_hub THEN 'L'                              -- mọi hub trong area đều còn hàng
-               WHEN c.ton_circa > 0 OR b.product_afs = 'AVAILABLE' THEN 'W'            -- còn hàng ở Circa hoặc Thuocsi
+               WHEN w.ton_circa_web > 0 OR b.product_afs = 'AVAILABLE' THEN 'W'        -- còn hàng ở Circa (mọi cửa hàng) hoặc Thuocsi
                ELSE 'N'                                                                -- hết hàng ở area
             END AS stock_state
           , h.hub_in_stock
           , n.total_hub
+          , COALESCE(w.ton_circa_web, 0) AS ton_circa_web                                -- tổng tồn mọi cửa hàng, theo đơn vị ở cột web_unit
+          , IF(u.unit_value IS NOT NULL, u.unit_name, m.ts_unit) AS web_unit             -- đơn vị mặc định trên web, chưa có thì dùng đơn vị Thuocsi
   FROM product_list AS p
   CROSS JOIN area_list AS r
   LEFT JOIN circa_status AS a ON p.product_id = a.product_id
   LEFT JOIN thuocsi_stock AS b ON p.product_id = b.product_id AND r.area = b.area
   LEFT JOIN circa_stock AS c ON p.product_id = c.product_id AND r.area = c.area
+  LEFT JOIN circa_stock_web AS w ON p.product_id = w.product_id AND r.area = w.area
   LEFT JOIN hub_count AS n ON r.area = n.area
   LEFT JOIN hub_stock AS h ON p.product_id = h.product_id AND r.area = h.area
   LEFT JOIN circa_price AS d ON p.product_id = d.product_id
+  LEFT JOIN default_unit AS u ON p.product_id = u.product_id
+  LEFT JOIN gold_buymed_vn2.circa_dim_master_product AS m ON p.product_id = m.product_id
   LEFT JOIN gold_buymed_vn2.dim_product AS t ON p.product_id = t.product_id
 )
 
