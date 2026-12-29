@@ -10,9 +10,14 @@ SELECT
     , a.sku AS sku_code
     , CONCAT(s.product_id, "_", a.seller_code, "_", warehouse_code) AS sku_key
     , a.avg_demand
+    , COALESCE(JSON_VALUE(extra_props,'$.formula_method'), 'AVG_DEMAND') AS formula_method
+    , CASE
+        WHEN formula_method = 'LIGHTGBM' THEN  SAFE_CAST(JSON_VALUE(extra_props,'$.formula_result.forecast_avg_demand') AS FLOAT64)
+        ELSE avg_demand
+    END as avg_demand_light_gbm
     , a.initial_stock
-    , JSON_EXTRACT_SCALAR(a.extra_props,'$.leadtime') as leadtime
-    , JSON_EXTRACT_SCALAR(a.extra_props,'$.stock_day') as stock_day
+    , JSON_VALUE(a.extra_props,'$.leadtime') as leadtime
+    , JSON_VALUE(a.extra_props,'$.stock_day') as stock_day
 FROM ${source.platinum}.seller_prd_purchasing_initial_stock_draft AS a
     LEFT JOIN ${ref("dim_sku")} AS s ON  a.sku = s.sku_code
     -- LEFT JOIN ${source.platinum}.seller_prd_core_seller AS b ON a.seller_code = b.code
