@@ -45,6 +45,7 @@ FROM platinum_buymed_vn.circa_online_prd_product_sell_area
   LEFT JOIN platinum_buymed_vn.circa_online_prd_consumer_store_v2 s ON p.code = s.pos_code
   WHERE s.status = 'ACTIVE'
        AND i.location_type IN ('SALES'  , 'INBOUND') 
+       AND i.seller_code NOT IN ('CIRCA_MKP', 'MARKETING')
   GROUP BY ALL
  
 )
