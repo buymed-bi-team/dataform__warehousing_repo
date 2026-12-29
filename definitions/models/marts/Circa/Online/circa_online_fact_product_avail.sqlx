@@ -1,8 +1,9 @@
+
 config {
   type: "table",
   schema: "gold_buymed_vn2",
   name: "circa_online_fact_product_avail",
-  description: "PIC: huyen.ngo; model_type: Table; schedule: At minute 10 every 2 hours. Mỗi dòng 1 product_id x 1 area (HA_NOI, HO_CHI_MINH, DA_NANG): trạng thái available trên Thuocsi, trạng thái trên web Circa và tồn Circa",
+  description: "PIC: huyen.ngo; model_type: Table; schedule: At minute 10 every 2 hours. trạng thái available trên Thuocsi, trạng thái trên web Circa và tồn Circa",
   tags: ["custom_2h_past15"]
 }
 
@@ -79,6 +80,41 @@ WITH sell_area AS (
   WHERE i.location_type IN ('SALES'  , 'INBOUND')
   GROUP BY ALL
 )
+, hub_area AS (
+  SELECT DISTINCT p.id AS pos_id
+         , a.area AS area
+  FROM gold_buymed_vn2.circa_pos_profile AS p
+  JOIN pos_area AS a ON p.id = a.pos_id
+  JOIN platinum_buymed_vn.circa_online_prd_consumer_store_v2 AS c ON p.code = c.pos_code
+  WHERE c.status = 'ACTIVE'
+        AND c.is_central_hub = TRUE
+        AND p.type = 'CIRCA'                                  -- chỉ hub do Circa sở hữu, bỏ nhượng quyền (FS)
+)
+, hub_count AS (
+  SELECT h.area AS area
+         , COUNT(DISTINCT h.pos_id) AS total_hub
+  FROM hub_area AS h
+  GROUP BY ALL
+)
+, hub_pos_stock AS (
+  SELECT i.product_id AS product_id
+         , h.area AS area
+         , h.pos_id AS pos_id
+         , SAFE_DIVIDE(SUM(i.available_qty), COALESCE(MAX(td.ts_convert_rate), 1)) AS ton_hub
+  FROM gold_buymed_vn2.cos_fact_inventory AS i
+  JOIN hub_area AS h ON i.pos_id = h.pos_id
+  LEFT JOIN gold_buymed_vn2.circa_dim_master_product AS td ON i.product_id = td.product_id
+  WHERE i.location_type = 'SALES'
+  GROUP BY ALL
+)
+, hub_stock AS (
+  SELECT s.product_id AS product_id
+         , s.area AS area
+         , COUNT(DISTINCT s.pos_id) AS hub_in_stock
+  FROM hub_pos_stock AS s
+  WHERE s.ton_hub >= 1
+  GROUP BY ALL
+)
 , circa_price AS (
   SELECT c.product_id AS product_id
          , MAX(c.check_unit_price_set) AS check_unit_price_set
@@ -93,23 +129,39 @@ WITH sell_area AS (
   FROM thuocsi_stock AS t
   WHERE t.product_afs = 'AVAILABLE'
 )
+, final AS (
+  SELECT p.product_id AS product_id
+         , COALESCE(b.product_afs, 'UNAVAILABLE') AS thuocsi_stock    
+         , a.circa_status AS circa_status                            
+         , t.product_status AS thuocsi_status                         -- trạng thái sản phẩm trên Thuocsi (ACTIVE, INVALID, DISCONTINUED...)
+         , c.ton_circa AS ton_circa
+         , a.is_manual_activation
+         , a.status_reason
+         , CASE
+               WHEN d.check_unit_price_set IN ('set full', 'contain unit not set') THEN 'SET'   
+               ELSE 'NOT_SET'                                                                  
+            END AS price_set_status
+         , r.area AS area                                             
+         , CASE
+               WHEN h.hub_in_stock = n.total_hub THEN 'L'                              -- mọi hub trong area đều còn hàng
+               WHEN c.ton_circa > 0 OR b.product_afs = 'AVAILABLE' THEN 'W'            -- còn hàng ở Circa hoặc Thuocsi
+               ELSE 'N'                                                                -- hết hàng ở area
+            END AS stock_state
+  FROM product_list AS p
+  CROSS JOIN area_list AS r
+  LEFT JOIN circa_status AS a ON p.product_id = a.product_id
+  LEFT JOIN thuocsi_stock AS b ON p.product_id = b.product_id AND r.area = b.area
+  LEFT JOIN circa_stock AS c ON p.product_id = c.product_id AND r.area = c.area
+  LEFT JOIN hub_count AS n ON r.area = n.area
+  LEFT JOIN hub_stock AS h ON p.product_id = h.product_id AND r.area = h.area
+  LEFT JOIN circa_price AS d ON p.product_id = d.product_id
+  LEFT JOIN gold_buymed_vn2.dim_product AS t ON p.product_id = t.product_id
+)
 
-SELECT p.product_id AS product_id
-       , COALESCE(b.product_afs, 'UNAVAILABLE') AS thuocsi_stock    
-       , a.circa_status AS circa_status                            
-       , t.product_status AS thuocsi_status                         -- trạng thái sản phẩm trên Thuocsi (ACTIVE, INVALID, DISCONTINUED...)
-       , c.ton_circa AS ton_circa
-       , a.is_manual_activation
-       , a.status_reason
+SELECT f.*
        , CASE
-             WHEN d.check_unit_price_set IN ('set full', 'contain unit not set') THEN 'SET'   
-             ELSE 'NOT_SET'                                                                  
-          END AS price_set_status
-       , r.area AS area                                             -- HA_NOI / HO_CHI_MINH / DA_NANG
-FROM product_list AS p
-CROSS JOIN area_list AS r
-LEFT JOIN circa_status AS a ON p.product_id = a.product_id
-LEFT JOIN thuocsi_stock AS b ON p.product_id = b.product_id AND r.area = b.area
-LEFT JOIN circa_stock AS c ON p.product_id = c.product_id AND r.area = c.area
-LEFT JOIN circa_price AS d ON p.product_id = d.product_id
-LEFT JOIN gold_buymed_vn2.dim_product AS t ON p.product_id = t.product_id
+             WHEN f.stock_state = 'L' THEN '30 phút'
+             WHEN f.stock_state = 'W' AND f.area = 'DA_NANG' THEN '3-4 ngày'         
+             WHEN f.stock_state = 'W' THEN '24 giờ'                                  
+          END AS delivery_tag                                                       
+FROM final AS f
