@@ -48,6 +48,34 @@ WITH
             , REGEXP_REPLACE( TO_JSON_STRING(JSON_QUERY(apply_discount, "$.skus")), r'\[|\]|\"','') AS apply_discount_skus
             , is_specific
             , applied_customers
+            , CASE
+                WHEN v.created_by_user_name in ('minh.vothanh', 'dat.hoquang', 'an.nguyentra', 'thanh.nguyendan1', 'quyen.cap', 'hieu.nguyenhuu') THEN ' Service.Portal'
+                WHEN v.charge_fee = 'COMMERCIAL_BRANDED_SPONSORSHIP'       THEN ' Brand'
+                WHEN LOWER(v.voucher_code) LIKE '%chuyenkhoan%'            THEN ' ChuyenKhoan'
+                WHEN LOWER(v.voucher_code) LIKE '%tichluy%'                THEN ' TichLuy'
+                WHEN LOWER(v.voucher_code) LIKE 'newbie%'                  THEN ' Newbie'
+                WHEN STARTS_WITH(LOWER(v.voucher_code), 'adhoc')           THEN ' Adhoc'
+            
+                WHEN LOWER(v.voucher_code) LIKE 'w25%'                     THEN ' SupOps'
+                WHEN LOWER(v.voucher_code) LIKE 'w26%'                     THEN ' SupOps'
+                WHEN LOWER(v.voucher_code) LIKE 'w27%'                     THEN ' SupOps'
+                WHEN LOWER(v.voucher_code) LIKE 'p25%'                     THEN ' Personalize'
+                WHEN LOWER(v.voucher_code) LIKE 'p26%'                     THEN ' Personalize'
+                WHEN LOWER(v.voucher_code) LIKE 'p27%'                     THEN ' Personalize'
+                WHEN LOWER(v.voucher_code) LIKE 'c25%'                     THEN ' Churn3M'
+                WHEN LOWER(v.voucher_code) LIKE 'c26%'                     THEN ' Churn3M'
+                WHEN LOWER(v.voucher_code) LIKE 'c27%'                     THEN ' Churn3M'
+                WHEN STARTS_WITH(LOWER(v.voucher_code), 'ddmedx')          THEN ' DoubleDown'
+                WHEN STARTS_WITH(LOWER(v.voucher_code), 'ddseller')        THEN ' DoubleDown'
+                WHEN STARTS_WITH(LOWER(v.voucher_code), 'trogia')          THEN ' DoubleDown'
+            
+            
+                WHEN STARTS_WITH(LOWER(v.voucher_code), 'medx_')           THEN ' Commercial'
+                WHEN LOWER(v.voucher_code) LIKE '%bmse%'                   THEN ' BMSELECTED'
+                WHEN LOWER(v.voucher_code) LIKE '%clinic_%'                THEN ' Clinic.Ecom'
+            
+                ELSE 'Other'
+            END AS voucher_code_group
             -- , seller_code
             -- , v.condition_description
         FROM ${ref("gold_buymed_vn2", "dim_voucher")} AS v
