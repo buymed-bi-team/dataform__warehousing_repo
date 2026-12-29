@@ -13,10 +13,12 @@ config {
 		date(datetime_add(o.updated_at, interval 7 hour)) as updated_date,
 		date(datetime_add(o.completed_at, interval 7 hour)) as completed_date,
 		o.`no`,
-		concat(if(o.`no` = '', o.order_code, o.`no`),
-          '-',  extract(year from datetime_add(o.created_at, interval 7 hour)), 
-          '-', extract(year from datetime_add(o.completed_at, interval 7 hour)), 
-          '-', o.client_id)   as invoice_number,
+		concat(
+			coalesce(nullif(o.`no`, ''), o.order_code, ''),
+			'-', coalesce(cast(extract(year from datetime_add(o.created_at, interval 7 hour)) as string), ''),
+			'-', coalesce(cast(extract(year from datetime_add(o.completed_at, interval 7 hour)) as string), ''),
+			'-', coalesce(cast(o.client_id as string), '')
+			) as invoice_number,
 		o.status AS invoice_status,
 		o.order_code,
 		o.pos_id,
