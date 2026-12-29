@@ -37,13 +37,28 @@ fact_order_product as (
     ${when(incremental(), `where created_date >= date_sub(${start_date}, interval 3 month)`)}
     group by all
     )
--- get allocation details - start-date sub 1 month
-, fact_fin_circa_inventory_allocation as (
+-- get allocation details - start-date sub 1 month. Return Order comes to put ticket --> allocation, ensure to get all of allocation details following steps:
+-- 1. get allocation of ready-put tickets
+, fact_fin_circa_inventory_allocation_complete_put as (
     select * from ${ref("fact_fin_circa_inventory_allocation")} 
     WHERE 1=1 
     ${when(incremental(), `and created_date >= date_sub(${start_date}, interval 1 month)`)}
     and type IN ('COMPLETED_PUT_RETURN_ORDER', 'RETURN_ORDER_DEMOLISH')
     )
+-- 2. get allocation of had-not-put tickets yet
+, fact_fin_circa_inventory_allocation_return_order as (
+    select * from ${ref("fact_fin_circa_inventory_allocation")} 
+    WHERE 1=1 
+    ${when(incremental(), `and created_date >= date_sub(${start_date}, interval 1 month)`)}
+    and type IN ('RETURN_ORDER')
+    and ref_number not in (select ref_number from fact_fin_circa_inventory_allocation_complete_put)
+    )
+-- 3. combine 
+, fact_fin_circa_inventory_allocation as (
+  select * from fact_fin_circa_inventory_allocation_complete_put
+  union all 
+  select * from fact_fin_circa_inventory_allocation_return_order
+)
 
 -- staging return-item has start-date sub 1 month, then matching created-date from fact-return since start-date
 , stg_return_item as (
@@ -128,7 +143,8 @@ fact_order_product as (
     LEFT JOIN ${source.circa_os}.inventory_put_ticket_detail ptd
     ON roid.id = ptd.ref_id
     LEFT JOIN fact_fin_circa_inventory_allocation poi
-    ON ptd.id = poi.item_ref_id OR ptd.ref_id = poi.item_ref_id
+    ON ptd.id = poi.item_ref_id -- if they are put
+    OR roid.id = poi.item_ref_id -- if they are not put
     )
 -- clean unit_price before and after discount
 , clean_system_price_data AS (
