@@ -1,0 +1,105 @@
+name: check-and-merge
+on:
+  push:
+    branches-ignore: [main]
+permissions:
+  contents: read
+concurrency:
+  group: branch-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  open-pr:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    outputs:
+      ahead: ${{ steps.pr.outputs.ahead }}
+    steps:
+      - name: Open PR
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ github.ref_name }}
+        run: |
+          ahead=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .ahead_by)
+          echo "ahead=$ahead" >> "$GITHUB_OUTPUT"
+          if [ "$ahead" = 0 ]; then echo "Nothing new compared to main"; exit 0; fi
+          open=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$GITHUB_REF_NAME" --base main --json number --jq length)
+          if [ "$open" = 0 ]; then
+            gh pr create --repo "$GITHUB_REPOSITORY" --head "$GITHUB_REF_NAME" --base main --title "$TITLE" --body "Opened automatically by check-and-merge."
+          fi
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: Merge main (catch conflicts)
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git merge --no-edit origin/main
+      - name: Show diff
+        run: git diff --stat origin/main HEAD
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Compile
+        run: npx --yes @dataform/cli@3.0.0-beta.6 compile
+  merge:
+    needs: [open-pr, check]
+    # Set the repository variable AUTO_MERGE to true to merge automatically
+    if: needs.open-pr.outputs.ahead != '0' && vars.AUTO_MERGE == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Merge PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pr=$(gh pr view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json mergeStateStatus,reviewRequests)
+          if echo "$pr" | jq -e '.mergeStateStatus == "BLOCKED" and (.reviewRequests | length > 0)' > /dev/null; then
+            echo "::notice::Waiting for code owner approval. Approve and merge the PR manually."
+            exit 0
+          fi
+          gh pr merge "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --merge --match-head-commit "$GITHUB_SHA"
+  notify:
+    needs: [open-pr, check, merge]
+    if: ${{ !cancelled() && needs.open-pr.result == 'success' && needs.open-pr.outputs.ahead != '0' && (needs.check.result == 'failure' || needs.merge.result == 'failure') }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      pull-requests: write
+    steps:
+      - name: Comment on PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WHO: ${{ github.event.head_commit.author.username || github.actor }}
+          ALWAYS_TAG: longnguyen-buymed
+          AUTHOR: ${{ github.event.head_commit.author.name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          failed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" \
+            --jq '[.jobs[].steps[] | select(.conclusion == "failure") | .name][0] // ""')
+          case "$failed" in
+            "Merge main"*) hint="Branch conflicts with main. Pull main, resolve the conflicts, then push again." ;;
+            Compile) hint="Code does not compile. Open the log to see the file and line." ;;
+            "Merge PR") hint="Checks passed but the merge failed. Open the log for the reason, or push again if the branch has changed." ;;
+            *) hint="Open the log for details." ;;
+          esac
+          {
+            echo "> [!CAUTION]"
+            echo "> **Not merged into main**"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| **Failed step** | $failed |"
+            echo "| **How to fix** | $hint |"
+            echo "| **Branch** | \`$GITHUB_REF_NAME\` |"
+            echo
+            echo "**Committed by:** $AUTHOR · [View log]($RUN_URL)"
+            echo
+            echo "cc $(printf '%s\n' $WHO $ALWAYS_TAG | awk '!seen[tolower($0)]++ { printf "@%s ", $0 }')"
+          } > body.md
+          gh pr comment "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --body-file body.md
