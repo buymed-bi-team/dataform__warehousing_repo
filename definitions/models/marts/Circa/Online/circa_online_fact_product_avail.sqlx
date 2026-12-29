@@ -73,11 +73,12 @@ WITH sell_area AS (
 , circa_stock AS (
   SELECT i.product_id AS product_id
          , p.area AS area
-         , ROUND(SAFE_DIVIDE(SUM(i.available_qty), COALESCE(MAX(td.ts_convert_rate), 1))) AS ton_circa
+         , FLOOR(SAFE_DIVIDE(SUM(i.available_qty), COALESCE(MAX(td.ts_convert_rate), 1))) AS ton_circa
   FROM gold_buymed_vn2.cos_fact_inventory AS i
   JOIN pos_area AS p ON i.pos_id = p.pos_id
   LEFT JOIN gold_buymed_vn2.circa_dim_master_product AS td ON i.product_id = td.product_id
   WHERE i.location_type IN ('SALES'  , 'INBOUND')
+       AND seller_code NOT IN ('CIRCA_MKP', 'MARKETING')
   GROUP BY ALL
 )
 , hub_area AS (
@@ -88,7 +89,7 @@ WITH sell_area AS (
   JOIN platinum_buymed_vn.circa_online_prd_consumer_store_v2 AS c ON p.code = c.pos_code
   WHERE c.status = 'ACTIVE'
         AND c.is_central_hub = TRUE
-        --AND p.type = 'CIRCA'                                  -- chỉ hub do Circa sở hữu, bỏ nhượng quyền (FS)
+        AND p.type = 'CIRCA'                                 
 )
 , hub_count AS (
   SELECT h.area AS area
@@ -96,15 +97,24 @@ WITH sell_area AS (
   FROM hub_area AS h
   GROUP BY ALL
 )
+, default_unit AS (
+  SELECT o.product_id AS product_id
+         , NULLIF(MAX(SAFE_CAST(o.unit_value AS FLOAT64)), 0) AS unit_value      -- đơn vị mặc định trên web
+  FROM gold_buymed_vn2.dim_product_price_online AS o
+  WHERE o.is_default = 'true'
+  GROUP BY ALL
+)
 , hub_pos_stock AS (
   SELECT i.product_id AS product_id
          , h.area AS area
          , h.pos_id AS pos_id
-         , SAFE_DIVIDE(SUM(i.available_qty), COALESCE(MAX(td.ts_convert_rate), 1)) AS ton_hub
+         , SAFE_DIVIDE(SUM(i.available_qty), COALESCE(MAX(u.unit_value), MAX(td.ts_convert_rate), 1)) AS ton_hub      -- theo đơn vị mặc định trên web, chưa có thì dùng đơn vị Thuocsi
   FROM gold_buymed_vn2.cos_fact_inventory AS i
   JOIN hub_area AS h ON i.pos_id = h.pos_id
   LEFT JOIN gold_buymed_vn2.circa_dim_master_product AS td ON i.product_id = td.product_id
+  LEFT JOIN default_unit AS u ON i.product_id = u.product_id
   WHERE i.location_type IN ('SALES'  , 'INBOUND')
+         AND seller_code NOT IN ('CIRCA_MKP', 'MARKETING')
   GROUP BY ALL
 )
 , hub_stock AS (
@@ -147,6 +157,8 @@ WITH sell_area AS (
                WHEN c.ton_circa > 0 OR b.product_afs = 'AVAILABLE' THEN 'W'            -- còn hàng ở Circa hoặc Thuocsi
                ELSE 'N'                                                                -- hết hàng ở area
             END AS stock_state
+          , h.hub_in_stock
+          , n.total_hub
   FROM product_list AS p
   CROSS JOIN area_list AS r
   LEFT JOIN circa_status AS a ON p.product_id = a.product_id
