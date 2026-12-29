@@ -100,7 +100,7 @@ WITH sell_area AS (
   SELECT i.product_id AS product_id
          , h.area AS area
          , h.pos_id AS pos_id
-         , ROUND(SAFE_DIVIDE(SUM(i.available_qty), COALESCE(MAX(td.ts_convert_rate), 1))) AS ton_hub
+         , SAFE_DIVIDE(SUM(i.available_qty), COALESCE(MAX(td.ts_convert_rate), 1)) AS ton_hub
   FROM gold_buymed_vn2.cos_fact_inventory AS i
   JOIN hub_area AS h ON i.pos_id = h.pos_id
   LEFT JOIN gold_buymed_vn2.circa_dim_master_product AS td ON i.product_id = td.product_id
@@ -112,7 +112,7 @@ WITH sell_area AS (
          , s.area AS area
          , COUNT(DISTINCT s.pos_id) AS hub_in_stock
   FROM hub_pos_stock AS s
-  WHERE s.ton_hub > 0
+  WHERE s.ton_hub >= 1
   GROUP BY ALL
 )
 , circa_price AS (
