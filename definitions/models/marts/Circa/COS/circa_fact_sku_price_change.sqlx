@@ -7,7 +7,9 @@ config {
 }
 
 SELECT
-   CONCAT(l.sku_code, '|', LOWER(l.unit)) AS price_key
+   product_id
+   ,CONCAT(product_id, '|', LOWER(l.unit) ) AS product_unit
+  , CONCAT(product_id, '|', l.sku_code, '|', LOWER(l.unit)) AS price_key
   ,l.created_date AS change_date
   ,DATETIME_ADD(l.created_at, INTERVAL 7 HOUR) AS changed_at
   ,l.old_price
