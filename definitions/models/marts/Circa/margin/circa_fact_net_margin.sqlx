@@ -105,17 +105,19 @@ SELECT
   dim_product.base_unit,
   dim_product.product_name,
   dim_product.brand,
-  IF(LOWER(dim_product.brand_type) IN (
+  CASE 
+    WHEN LOWER(dim_product.brand_type) IN (
     'established_brandname',
     'emerging_brandname',
     'brand_generic',
-    'generic',
+    'generic') then dim_product.brand_type
+    WHEN LOWER(dim_product.brand_type) IN (
     'highmargin_a1',
-    'highmargin_s1',
+    'highmargin_s1') THEN 'HIGHMARGIN_1'
+    WHEN LOWER(dim_product.brand_type) IN (
     'highmargin_a2',
-    'highmargin_s2'
-  ), dim_product.brand_type,
-  NULL) AS brand_type,
+    'highmargin_s2') THEN "HIGHMARGIN_2"
+  ELSE NULL END AS brand_type,
   dim_product.product_category,
   dim_product.cat2,
   dim_product.cat3,
