@@ -1,0 +1,42 @@
+config {
+  type: "table",
+  schema: "gold_buymed_vn2",
+  name: "circa_fact_sku_price_daily",
+  description: "PIC: huyen.ngo; model_type: Table; schedule: At minute 20 every 1 hour. ",
+  tags: ["custom_1h_past20"],
+  bigquery: {
+    partitionBy: "date",
+    clusterBy: ["price_key"]
+  }
+}
+
+WITH change_day AS (
+  SELECT
+     l.sku_code
+    ,l.unit_id
+    ,l.created_date
+    ,COALESCE(MIN_BY(l.old_price, l.created_at), 0) AS old_price   -- giá đầu ngày, 0 = chưa có giá
+    ,MAX_BY(l.new_price, l.created_at) AS new_price                -- giá cuối ngày
+  FROM buymed_circa_v2.product_price_change_log AS l
+  WHERE l.client_id = 1
+    AND l.pos_id IS NULL
+    AND l.change_type = 'PRICE'
+    AND l.created_date >= '2026-12-01'
+  GROUP BY ALL
+)
+SELECT
+   dt AS date
+  ,CONCAT(p.sku_code, '|', LOWER(p.unit)) AS price_key
+  ,NULLIF(COALESCE(
+     LAST_VALUE(c.new_price IGNORE NULLS) OVER (PARTITION BY p.sku_code, p.unit_id ORDER BY dt)     -- lần đổi gần nhất
+    ,FIRST_VALUE(c.old_price IGNORE NULLS) OVER (PARTITION BY p.sku_code, p.unit_id ORDER BY dt ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)   -- trước lần đổi đầu tiên
+    ,p.price                                                                                        -- không có trong log: giữ nguyên
+   ), 0) AS price
+FROM buymed_circa_v2.product_sku_price AS p
+CROSS JOIN UNNEST(GENERATE_DATE_ARRAY('2026-12-01', CURRENT_DATE('+07'))) AS dt
+LEFT JOIN change_day AS c ON p.sku_code = c.sku_code AND p.unit_id = c.unit_id AND dt = c.created_date
+WHERE p.client_id = 1
+  AND p.pos_id IS NULL
+  AND p.price > 0
+  AND NOT REGEXP_CONTAINS(p.sku_code, r'^(CIRCA_MKP|MARKETING|MKTF)[.]')
+ -- AND p.product_id = 506875 
