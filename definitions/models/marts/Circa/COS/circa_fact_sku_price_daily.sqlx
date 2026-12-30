@@ -25,7 +25,7 @@ WITH change_day AS (
   GROUP BY ALL
 )
 SELECT
-   dt AS date
+   dt AS cutoff_date
   ,CONCAT(p.sku_code, '|', LOWER(p.unit)) AS price_key
   ,NULLIF(COALESCE(
      LAST_VALUE(c.new_price IGNORE NULLS) OVER (PARTITION BY p.sku_code, p.unit_id ORDER BY dt)     -- lần đổi gần nhất
