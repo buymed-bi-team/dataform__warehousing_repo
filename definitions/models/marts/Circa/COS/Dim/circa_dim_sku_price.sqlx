@@ -8,7 +8,8 @@ config {
 
 WITH sales AS (
   SELECT
-     oi.sku_code
+    product_id
+    , oi.sku_code
     ,LOWER(oi.unit) AS unit
     ,DATE_DIFF(CURRENT_DATE('+07'), o.created_date, DAY) AS days_ago
     ,(oi.quantity - COALESCE(oi.qty_rt, 0)) * oi.unit_price AS gmv
@@ -20,7 +21,7 @@ WITH sales AS (
     AND oi.created_date >= CURRENT_DATE('+07') - 30
 )
 SELECT
-   CONCAT(p.sku_code, '|', LOWER(p.unit)) AS price_key
+   CONCAT(s.product_id, '|', s.sku_code, '|', LOWER(s.unit)) AS price_key
   ,p.sku_code
   ,p.product_id
   ,p.unit
@@ -31,7 +32,7 @@ SELECT
   ,SUM(IF(s.days_ago < 14, s.gmv, 0)) AS gmv_L14D
   ,SUM(COALESCE(s.gmv, 0)) AS gmv_L30D
 FROM buymed_circa_v2.product_sku_price AS p
-LEFT JOIN sales AS s ON p.sku_code = s.sku_code AND LOWER(p.unit) = s.unit
+LEFT JOIN sales AS s ON p.sku_code = s.sku_code AND LOWER(p.unit) = s.unit AND p.product_id = s.product_id
 WHERE p.client_id = 1
   AND p.pos_id IS NULL
   AND p.price > 0
