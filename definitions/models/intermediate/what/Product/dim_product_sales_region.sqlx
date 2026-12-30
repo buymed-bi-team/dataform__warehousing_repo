@@ -37,10 +37,12 @@ with
     dedup_catm as (
         SELECT
             product_id
-            , JSON_EXTRACT_SCALAR(catm, '$.warehouse_code') as fc_code
-            , JSON_EXTRACT_SCALAR(catm, '$.category_management') as catm_group
+            , JSON_EXTRACT_SCALAR(c, '$.warehouse_code') as fc_code
+            , JSON_EXTRACT_SCALAR(c, '$.category_management') as catm
+            , IF(catm NOT IN ('LONGTAIL', 'FOCUS', 'MARVELON'), NULLIF(catm, ''), 'Growth_Tail') AS catm_group
+            , SPLIT(catm_group, '_')[SAFE_OFFSET(0)] AS sku_role
         FROM ${source.platinum}.marketplace_prd_product_v2_product_category_management pc
-        LEFT JOIN UNNEST(JSON_EXTRACT_ARRAY(pc.category_management_data)) catm
+        LEFT JOIN UNNEST(JSON_EXTRACT_ARRAY(pc.category_management_data)) c
         QUALIFY ROW_NUMBER() OVER(PARTITION BY product_id, fc_code) = 1
     )
 
@@ -60,12 +62,13 @@ SELECT
     , cic.cic_fullname AS cic_full_name_internal
     -- , NULLIF(cic.brand_type, '') AS brand_type
     , NULLIF(p.brand_type, '') AS brand_type
+    , IFNULL(cat.catm_group, 'Growth_Tail') AS catm_group
+    , IFNULL(cat.sku_role, 'Growth') AS sku_role
     , CASE
         WHEN p.brand_type IS NULL OR p.brand_type IN ("#N/A", "") THEN NULL
         WHEN p.brand_type = 'BRANDNAME' THEN 'BRANDNAME'
         ELSE "GENERIC"
       END AS brand_type_group
-    , NULLIF(cat.catm_group, '') AS catm_group
     , CASE
         WHEN COUNTIF(sl.status = 'NORMAL') > 0 THEN "NORMAL"
         WHEN COUNTIF(sl.status = 'LIMIT') > 0 THEN "LIMIT"
