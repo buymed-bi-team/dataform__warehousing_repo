@@ -132,8 +132,10 @@ SELECT
     psr.cic_full_name_internal,
     psr.brand_type,
     psr.brand_type_group,
-    psr.catm_group,
-    psr.sku_role,
+    -- psr.catm_group,
+    -- psr.sku_role,
+    ic.sku_role_sub AS catm_group,
+    ic.sku_role,
     isd.initial_stock,
     isd.origin_initial_stock AS initial_stock_default_quantity,
     SAFE_CAST(JSON_VALUE(isd.extra_props, '$.leadtime') AS INT64) AS sku_leadtime,
@@ -217,6 +219,15 @@ FROM cte_full AS cte
         ON psr.product_id = s.product_id AND psr.fc_code = cte.fc_code
     LEFT JOIN ${ref('dim_vendor')} AS vd
         ON vd.supplier_code = fv.vendor_code
+    LEFT JOIN (
+        SELECT
+            item_code
+            , cic
+            , sku_role_sub
+            , sku_role
+        FROM gold_buymed_vn2.dim_product_sku_cic
+        QUALIFY ROW_NUMBER() OVER(PARTITION BY item_code) = 1
+    ) AS ic ON s.item_code = ic.item_code
 WHERE 
     cte.sales_region_code <> 'MIENTRUNG'
 QUALIFY ROW_NUMBER() OVER(PARTITION BY sku_key_sales_region_code) = 1
