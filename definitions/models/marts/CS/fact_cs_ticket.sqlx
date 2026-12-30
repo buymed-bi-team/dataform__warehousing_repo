@@ -9,7 +9,7 @@ config {
         Source: 
             ${source.platinum}.marketplace_prd_ticket_ticket
         `,
-    tags: ['custom_1h_past5', "CS"],
+    tags: ['custom_1h_past10_office', "CS"],
     columns: {}
 }
 
@@ -17,7 +17,7 @@ WITH
     cte_date AS (
       SELECT
         -- "2024-01-01" AS start_date 
-        DATETIME_SUB(DATETIME_SUB(DATETIME_TRUNC(CURRENT_DATETIME(), MONTH), INTERVAL 7 MONTH), INTERVAL 7 HOUR) AS start_date 
+        DATETIME_SUB(DATETIME_SUB(DATETIME_TRUNC(CURRENT_DATETIME(), MONTH), INTERVAL 7 MONTH), INTERVAL 12 HOUR) AS start_date 
     )
     , ticket AS ( 
       SELECT
