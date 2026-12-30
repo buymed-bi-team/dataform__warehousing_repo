@@ -1,0 +1,22 @@
+config {
+  type: "table",
+  schema: "gold_buymed_vn2",
+  name: "circa_fact_sku_price_change",
+  description: "PIC: huyen.ngo; model_type: Table; schedule: At minute 20 every 1 hour",
+  tags: ["custom_1h_past20"]
+}
+
+SELECT
+   CONCAT(l.sku_code, '|', LOWER(l.unit)) AS price_key
+  ,l.created_date AS date
+  ,DATETIME_ADD(l.created_at, INTERVAL 7 HOUR) AS changed_at
+  ,l.old_price
+  ,l.new_price
+  ,l.source
+  ,l.actor_name
+FROM buymed_circa_v2.product_price_change_log AS l
+WHERE l.client_id = 1
+  AND l.pos_id IS NULL
+  AND l.change_type = 'PRICE'
+  AND l.created_date >= '2026-12-01'
+  AND NOT REGEXP_CONTAINS(l.sku_code, r'^(CIRCA_MKP|MARKETING|MKTF)[.]')

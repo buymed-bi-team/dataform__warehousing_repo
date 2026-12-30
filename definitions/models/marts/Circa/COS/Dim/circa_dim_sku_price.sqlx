@@ -1,0 +1,39 @@
+config {
+  type: "table",
+  schema: "gold_buymed_vn2",
+  name: "circa_dim_sku_price",
+  description: "PIC: huyen.ngo; model_type: Table; schedule: At minute 20 every 1 hour.",
+  tags: ["custom_1h_past20"]
+}
+
+WITH sales AS (
+  SELECT
+     oi.sku_code
+    ,LOWER(oi.unit) AS unit
+    ,DATE_DIFF(CURRENT_DATE('+07'), o.created_date, DAY) AS days_ago
+    ,(oi.quantity - COALESCE(oi.qty_rt, 0)) * oi.unit_price AS gmv
+  FROM gold_buymed_vn2.cos_fact_order AS o
+  JOIN gold_buymed_vn2.cos_fact_order_item AS oi ON o.order_id = oi.order_id
+  WHERE o.client_id = 1
+    AND o.status IN ('COMPLETED', 'COMPLETE_SHIPPING')
+    AND o.created_date >= CURRENT_DATE('+07') - 30
+    AND oi.created_date >= CURRENT_DATE('+07') - 30
+)
+SELECT
+   CONCAT(p.sku_code, '|', LOWER(p.unit)) AS price_key
+  ,p.sku_code
+  ,p.product_id
+  ,p.unit
+  ,p.price
+  ,p.cost_price
+  ,p.competitor_price
+  ,SUM(IF(s.days_ago < 7, s.gmv, 0)) AS gmv_L7D
+  ,SUM(IF(s.days_ago < 14, s.gmv, 0)) AS gmv_L14D
+  ,SUM(COALESCE(s.gmv, 0)) AS gmv_L30D
+FROM buymed_circa_v2.product_sku_price AS p
+LEFT JOIN sales AS s ON p.sku_code = s.sku_code AND LOWER(p.unit) = s.unit
+WHERE p.client_id = 1
+  AND p.pos_id IS NULL
+  AND p.price > 0
+  AND NOT REGEXP_CONTAINS(p.sku_code, r'^(CIRCA_MKP|MARKETING|MKTF)[.]')
+GROUP BY ALL
