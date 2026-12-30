@@ -120,8 +120,8 @@ SELECT
   g.loai,
   g.thu_tu,
   g.product_id,
-  CAST(NULL AS STRING) AS ten_san_pham,   -- bật bằng bảng marketplace_prd_product_v2_product khi đã biết tên cột
-  CAST(NULL AS STRING) AS quy_cach,
+  p.name AS ten_san_pham,   -- bật bằng bảng marketplace_prd_product_v2_product khi đã biết tên cột
+  p.volumes AS quy_cach,
   g.so_lan_mua,
   ROUND(g.chu_ky_ngay, 1)    AS chu_ky_ngay,
   g.ngay_chua_mua,
@@ -134,3 +134,4 @@ SELECT
   g.so_lan_theo_thang,
   g.hom_nay AS ngay_tinh
 FROM goi_y AS g
+  LEFT JOIN platinum_buymed_vn.marketplace_prd_product_v2_product AS p ON g.product_id = p.product_id
