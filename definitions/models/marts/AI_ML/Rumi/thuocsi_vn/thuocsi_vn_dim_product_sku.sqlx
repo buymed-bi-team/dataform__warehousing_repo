@@ -167,8 +167,8 @@ SELECT
     , IF(s.seller_class = 'INTERNAL', s.favourite_vendor, sel.supplier_name) AS favorite_vendor_name
     , IF(s.seller_class = 'INTERNAL', ven.line_manager_combine, s.seller_code) AS line_manager_favorite_vendor_code
     , IF(s.seller_class = 'INTERNAL', ven.commercial_supplier_name, sel.supplier_name) AS line_manager_favorite_vendor_name
-    , s.catm_group AS role_type_sub
-    , s.sku_role AS role_type
+    , ic.sku_role_sub AS role_type_sub
+    , ic.sku_role AS role_type
     , s.brand_type
     , p.chronic
     , p.essential
@@ -203,6 +203,8 @@ FROM ${ref('gold_buymed_vn2', 'dim_sku_sales_region_full')} AS s
         SELECT
             item_code
             , cic
+            , sku_role_sub
+            , sku_role
         FROM gold_buymed_vn2.dim_product_sku_cic
         QUALIFY ROW_NUMBER() OVER(PARTITION BY item_code) = 1
     ) AS ic ON s.sub_sku_code = ic.item_code
