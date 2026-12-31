@@ -142,7 +142,7 @@ WITH sell_area AS (
          , r.area AS area
          , CASE
                WHEN k.ton_combo < 1 THEN 'N'                                                      -- combo thiếu ít nhất 1 product
-               WHEN COALESCE(k.hub_in_stock, c.hub_in_stock) = NULLIF(r.total_hub, 0) THEN 'L'    -- mọi hub trong area đều còn hàng
+               WHEN SAFE_DIVIDE(COALESCE(k.hub_in_stock, c.hub_in_stock), r.total_hub) >= 0.8 THEN 'L'    -- từ 80% hub trong area còn hàng
                WHEN k.ton_combo > 0 OR c.ton_circa_web > 0 OR b.ton_thuocsi > 0 THEN 'W'          -- còn tồn ở Circa (mọi cửa hàng) hoặc Thuocsi
                ELSE 'N'                                                                           -- hết hàng ở area
             END AS stock_state
