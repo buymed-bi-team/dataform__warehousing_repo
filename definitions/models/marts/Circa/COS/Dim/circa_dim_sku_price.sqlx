@@ -20,6 +20,19 @@ WITH sales AS (
     AND o.created_date >= CURRENT_DATE('+07') - 30
     AND oi.created_date >= CURRENT_DATE('+07') - 30
 )
+,  competitor_price AS 
+(
+
+  SELECT DISTINCT product_id
+        , LOWER(unit) AS unit
+        , MAX(CASE WHEN source = 'LongChau' THEN price END) AS Longchau_price
+        , MAX(CASE WHEN source = 'Pharmacity' THEN price  END) AS Pharmacity_price
+  FROM buymed_circa_v2.product_competitor_price
+  WHERE source IN ('LongChau','Pharmacity' )
+      --  AND product_id = 67038
+  GROUP BY ALL
+)
+
 SELECT
    CONCAT(p.product_id, '|', p.sku_code, '|', LOWER(p.unit)) AS price_key
   ,p.sku_code
@@ -27,12 +40,14 @@ SELECT
   ,p.unit
   ,p.price
   ,p.cost_price
-  ,p.competitor_price
+  ,c.Longchau_price
+  ,c.Pharmacity_price
   ,SUM(IF(s.days_ago < 7, s.gmv, 0)) AS gmv_L7D
   ,SUM(IF(s.days_ago < 14, s.gmv, 0)) AS gmv_L14D
   ,SUM(COALESCE(s.gmv, 0)) AS gmv_L30D
 FROM buymed_circa_v2.product_sku_price AS p
 LEFT JOIN sales AS s ON p.sku_code = s.sku_code AND LOWER(p.unit) = s.unit AND p.product_id = s.product_id
+LEFT JOIN competitor_price c  ON p.product_id = c.product_id AND LOWER(p.unit) = c.unit
 WHERE p.client_id = 1
   AND p.pos_id IS NULL
   AND p.price > 0
