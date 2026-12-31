@@ -40,12 +40,12 @@ WITH sell_area AS (
 , thuocsi_stock AS (
   SELECT a.product_id AS product_id
          , r.area AS area
-         , CASE
-               WHEN COUNTIF(a.sku_system_active = TRUE AND a.sku_system_status IN ('NORMAL', 'LIMIT')) > 0 THEN 'AVAILABLE'    -- còn ít nhất 1 SKU đang bán
-               WHEN COUNTIF(a.sku_system_active = TRUE AND a.sku_system_status = 'OUT_OF_STOCK') > 0 THEN 'UNAVAILABLE'        -- còn kinh doanh nhưng hết stock
-               ELSE 'SUSPENDED'                                                                                                -- mọi SKU đều SUSPENDED hoặc is_active = false: ngừng bán
+                  , CASE
+               WHEN COUNTIF(a.sku_system_active = TRUE AND a.available_qty > 0) > 0 THEN 'AVAILABLE'    -- còn ít nhất 1 SKU đang bán có tồn
+               WHEN COUNTIF(a.sku_system_active = TRUE AND a.sku_system_status != 'SUSPENDED' AND COALESCE(a.available_qty, 0) = 0) > 0 THEN 'UNAVAILABLE'    -- còn kinh doanh nhưng hết stock
+               ELSE 'SUSPENDED'    -- mọi SKU đều SUSPENDED hoặc is_active = false: ngừng bán
             END AS product_afs
-         , SUM(IF(a.sku_system_active = TRUE AND a.sku_system_status IN ('NORMAL', 'LIMIT'), COALESCE(a.available_qty, 0), 0)) AS ton_thuocsi
+         , SUM(IF(a.sku_system_active = TRUE, COALESCE(a.available_qty, 0), 0)) AS ton_thuocsi
   FROM gold_buymed_vn2.dim_sku_sales_region_current AS a
   JOIN gold_buymed_vn2.dim_product_sku_pricing AS b ON a.sub_sku_code = b.item_code AND a.fc_code = b.fc_code
   JOIN area_list AS r ON a.fc_code = r.fc_code
