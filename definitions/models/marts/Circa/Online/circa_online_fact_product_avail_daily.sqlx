@@ -1,0 +1,39 @@
+config {
+  type: "incremental",
+  schema: "gold_buymed_vn2",
+  name: "circa_online_fact_product_avail_daily",
+  description: "PIC: huyen.ngo; model_type: Incremental ",
+  tags: ["8h30"],
+  protected: true,
+  bigquery: {
+    partitionBy: "snapshot_date",
+    clusterBy: ["area", "product_id"]
+  }
+}
+
+pre_operations {
+  ${when(incremental(), `
+    DELETE FROM ${self()}
+    WHERE snapshot_date = CURRENT_DATE('Asia/Ho_Chi_Minh');
+  `)}
+}
+
+SELECT CURRENT_DATE('Asia/Ho_Chi_Minh') AS snapshot_date
+       , f.product_id
+       , f.area
+       , f.product_type
+       , f.circa_status
+       , f.is_manual_activation
+       , f.status_reason
+       , f.price_set_status
+       , f.thuocsi_stock
+       , f.thuocsi_status
+       , f.ton_circa
+       , f.ton_circa_web
+       , f.web_unit
+       , f.ton_thuocsi
+       , f.hub_in_stock
+       , f.total_hub
+       , f.stock_state
+       , f.delivery_tag
+FROM gold_buymed_vn2.circa_online_fact_product_avail AS f
